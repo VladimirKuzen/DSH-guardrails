@@ -14,16 +14,19 @@ Notable changes to the guardrail, newest first. Versions follow `dsh-guardrails/
   session in one workspace can no longer quiet a delete in another; an unknown cwd keeps quiet off and
   writes one `cwd-unknown` audit record per process.
 - Quiet can now clean up **several** files in one statement, conservatively: only an explicit
-  `-LiteralPath` list of at most five entries, and only when every entry stats as an existing regular
-  file under the same quiet directory. A directory, a missing path, a wildcard, a subexpression, or any
-  operand that cannot be resolved turns the whole batch back into a card; without `-LiteralPath` a list
-  still asks. `facts.targetCount`/`facts.targets` expose the operands to the decision.
+  `-LiteralPath` list of at most `maxTargets` entries, and only when every entry stats as an existing
+  regular file under the same quiet directory. A directory, a missing path, a wildcard, a
+  subexpression, or any operand that cannot be resolved turns the whole batch back into a card; without
+  `-LiteralPath` a list still asks. `facts.targetCount`/`facts.targets` expose the operands to the
+  decision.
+- `maxTargets` is configurable per workspace (`defaults.maxTargets` is the fallback): whole number 1–20,
+  default 5, where 1 keeps quiet to single targets. `doctor` warns above 10 without failing.
 - `rules.destructive.workspaceQuiet` is rejected (`quiet-legacy-key`); the pre-1.5.3 `roots` shape still
   decides but is deprecated and `doctor` warns about it. `docs/POLICY.md` documents the new fields and
   the migration.
-- 462 assertions across 19 test files; a 1.5.2 → 1.5.3 upgrade drill in a throwaway `DSH_HOME` (41/41
+- 470 assertions across 19 test files; a 1.5.2 → 1.5.3 upgrade drill in a throwaway `DSH_HOME` (41/41
   files byte-identical, policy hash unchanged, doctor green). `pnpm pack` carries 41 entries (about
-  84 KB).
+  87 KB).
 
 ## [1.5.2] — 2026-11-21
 

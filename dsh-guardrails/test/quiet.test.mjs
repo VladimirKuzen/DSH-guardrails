@@ -297,6 +297,64 @@ test('a subexpression in a literal list asks', () => {
   assert.equal(result.reason, 'unsafe-operand');
 });
 
+const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${CWD}\\_scratch\\${name}.txt`);
+const sixListed = () => ({
+  command: `Remove-Item -LiteralPath ${six.map((path) => `'${path}'`).join(',')} -Force`,
+  facts: facts({ target: six[0], targetCount: 6, targets: listed(six) }),
+});
+
+test('a workspace may raise maxTargets above the default five', () => {
+  const config = {
+    enabled: true,
+    defaults: { paths: ['_scratch'], alwaysAsk: [] },
+    workspaces: [{ root: CWD, maxTargets: 10 }],
+  };
+  assert.equal(decide({ config, ...sixListed() }).quiet, true);
+});
+
+test('defaults.maxTargets applies to a workspace without its own number', () => {
+  const config = {
+    enabled: true,
+    defaults: { paths: ['_scratch'], alwaysAsk: [], maxTargets: 6 },
+    workspaces: [{ root: CWD }],
+  };
+  assert.equal(decide({ config, ...sixListed() }).quiet, true);
+});
+
+test('a workspace maxTargets of one keeps quiet to single targets', () => {
+  const config = {
+    enabled: true,
+    defaults: { paths: ['_scratch'], alwaysAsk: [] },
+    workspaces: [{ root: CWD, maxTargets: 1 }],
+  };
+  const result = decide({ config, ...twoQuiet() });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'too-many-targets');
+});
+
+test('a maxTargets outside 1..20 is a config error', () => {
+  for (const maxTargets of [0, 21, 2.5, '5']) {
+    const config = {
+      enabled: true,
+      defaults: { paths: ['_scratch'], alwaysAsk: [] },
+      workspaces: [{ root: CWD, maxTargets }],
+    };
+    assert.equal(decide({ config }).reason, 'config-invalid', `maxTargets=${String(maxTargets)}`);
+  }
+});
+
+test('the legacy roots shape honours its own maxTargets', () => {
+  const config = { enabled: true, roots: [CWD], paths: ['_scratch'], alwaysAsk: [], maxTargets: 2 };
+  const three = ['a', 'b', 'c'].map((name) => `${CWD}\\_scratch\\${name}.txt`);
+  const result = decide({
+    config,
+    command: `Remove-Item -LiteralPath ${three.map((path) => `'${path}'`).join(',')} -Force`,
+    facts: facts({ target: three[0], targetCount: 3, targets: listed(three) }),
+  });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'too-many-targets');
+});
+
 test('multi-statement commands ask', () => {
   const result = decide({ command: `Remove-Item '${CWD}\\_scratch\\a.txt'; Get-Date` });
   assert.equal(result.quiet, false);

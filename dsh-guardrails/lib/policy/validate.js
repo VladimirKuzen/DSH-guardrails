@@ -133,6 +133,18 @@ function quietAlwaysAskProblem(value) {
 
 const quietEntryProblem = (kind, value) => (kind === 'alwaysAsk' ? quietAlwaysAskProblem(value) : quietSegmentProblem(value));
 
+/**
+ * How many files one silent delete may name. The number exists so a batch
+ * cleanup can be silent without letting a bulk wipe through: 20 is the point
+ * where the audit record stops being something a person can check at a glance.
+ */
+function quietMaxTargetsProblem(value) {
+  if (!Number.isInteger(value)) return 'must be a whole number between 1 and 20';
+  if (value < 1) return 'must be at least 1';
+  if (value > 20) return 'must be at most 20; beyond that a card is the point';
+  return '';
+}
+
 const quietRootKey = (value) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
 /**
@@ -252,6 +264,22 @@ export function validatePolicy(policy) {
         }
       }
     }
+    if (quiet.maxTargets !== undefined) {
+      const problem = quietMaxTargetsProblem(quiet.maxTargets);
+      if (problem !== '') {
+        errors.push({ path: 'rules.quiet.maxTargets', code: 'quiet-workspace-shape', message: `${quiet.maxTargets}: ${problem}` });
+      }
+    }
+    if (quiet.defaults?.maxTargets !== undefined) {
+      const problem = quietMaxTargetsProblem(quiet.defaults.maxTargets);
+      if (problem !== '') {
+        errors.push({
+          path: 'rules.quiet.defaults.maxTargets',
+          code: 'quiet-workspace-shape',
+          message: `${quiet.defaults.maxTargets}: ${problem}`,
+        });
+      }
+    }
     if (Array.isArray(workspaces)) {
       const seen = new Set();
       for (const [index, workspace] of workspaces.entries()) {
@@ -267,6 +295,16 @@ export function validatePolicy(policy) {
             errors.push({ path: `${base}.root`, code: 'quiet-workspace-shape', message: `"${root}" repeats an earlier workspace root` });
           }
           seen.add(key);
+        }
+        if (workspace.maxTargets !== undefined) {
+          const limitProblem = quietMaxTargetsProblem(workspace.maxTargets);
+          if (limitProblem !== '') {
+            errors.push({
+              path: `${base}.maxTargets`,
+              code: 'quiet-workspace-shape',
+              message: `${workspace.maxTargets}: ${limitProblem}`,
+            });
+          }
         }
         for (const name of ['paths', 'alwaysAsk']) {
           if (!Array.isArray(workspace[name])) continue;

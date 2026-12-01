@@ -139,6 +139,39 @@ test('schema: quiet with per-workspace paths is accepted', () => {
   assert.equal(report.ok, true, describeErrors(report.errors));
 });
 
+test('schema: per-workspace maxTargets is accepted', () => {
+  const report = validatePolicy({
+    version: 2,
+    enabled: true,
+    rules: {
+      quiet: {
+        enabled: true,
+        defaults: { paths: ['_scratch'], maxTargets: 5 },
+        workspaces: [
+          { root: 'D:\\work\\guardrails', maxTargets: 12 },
+          { root: 'D:\\work\\price', maxTargets: 1 },
+        ],
+      },
+    },
+  });
+  assert.equal(report.ok, true, describeErrors(report.errors));
+});
+
+test('schema: a maxTargets of zero or above the ceiling is rejected', () => {
+  for (const [value, path] of [
+    [0, 'rules.quiet.workspaces[0].maxTargets'],
+    [21, 'rules.quiet.workspaces[0].maxTargets'],
+    [0, 'rules.quiet.defaults.maxTargets'],
+  ]) {
+    const policy = value === 0 && path.includes('defaults')
+      ? { version: 2, rules: { quiet: { enabled: true, defaults: { paths: ['_scratch'], maxTargets: value }, workspaces: [{ root: 'D:\\work\\a' }] } } }
+      : { version: 2, rules: { quiet: { enabled: true, workspaces: [{ root: 'D:\\work\\a', maxTargets: value }] } } };
+    const report = validatePolicy(policy);
+    assert.equal(report.ok, false, `maxTargets=${value} should fail`);
+    assert.ok(report.errors.some((error) => error.path === path), describeErrors(report.errors));
+  }
+});
+
 test('schema: known-bad samples are rejected at the offending path', () => {
   const samples = [
     ['unknown top-level key', { extra: true }, 'extra', 'unknown-key'],

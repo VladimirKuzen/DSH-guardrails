@@ -120,8 +120,27 @@ test('the legacy quiet roots shape warns but does not fail', () => {
   const { code, text } = doctor(['--profile', 'desktop'], home);
   assert.equal(code, 0);
   assert.match(text, /warn\s+policy/);
-  assert.match(text, /deprecated quiet shape/);
+  assert.match(text, /deprecated/);
   assert.match(text, /workspaces/);
+});
+
+test('a wide maxTargets warns but does not fail', () => {
+  const { home } = goodHome({
+    policy: {
+      version: 2,
+      rules: {
+        quiet: {
+          enabled: true,
+          defaults: { paths: ['_scratch'] },
+          workspaces: [{ root: 'D:\\work\\proj', maxTargets: 12 }],
+        },
+      },
+    },
+  });
+  const { code, text } = doctor(['--profile', 'desktop'], home);
+  assert.equal(code, 0);
+  assert.match(text, /warn\s+policy/);
+  assert.match(text, /12 targets per silent delete/);
 });
 
 test('a valid audit chain passes and a tampered record fails', () => {

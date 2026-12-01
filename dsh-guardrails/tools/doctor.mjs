@@ -29,6 +29,8 @@ const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.u
 const PACKAGE_NAME = PACKAGE.name;
 
 const EXIT = Object.freeze({ ok: 0, problems: 1, usage: 2 });
+/** Above this, a silent batch stops being checkable at a glance; warn, do not fail. */
+const WIDE_BATCH = 10;
 
 const USAGE = `Usage: dsh-guardrails doctor [options]
 
@@ -187,11 +189,24 @@ function checkPolicy(home, loaded, override) {
   // The legacy `roots` shape still decides at read time (see lib/rules/quiet.js)
   // but every new policy should use workspaces; say so instead of staying silent.
   const problems = [];
-  if (Array.isArray(file.rules?.quiet?.roots) && !Array.isArray(file.rules.quiet.workspaces)) {
+  const quiet = file.rules?.quiet;
+  if (Array.isArray(quiet?.roots) && !Array.isArray(quiet.workspaces)) {
     problems.push('rules.quiet.roots is deprecated: switch to "workspaces": [{ "root": "D:\\\\work\\\\project" }] (paths may be set per workspace)');
   }
+  // A larger batch is allowed, but it should be a deliberate choice: name it
+  // here instead of letting the audit grow past what a person can check.
+  const defaultLimit = quiet?.defaults?.maxTargets ?? quiet?.maxTargets;
+  if (typeof defaultLimit === 'number' && defaultLimit > WIDE_BATCH) {
+    problems.push(`quiet defaults.maxTargets is ${defaultLimit}: each silent delete may name ${defaultLimit} files; keep it at ${WIDE_BATCH} or below unless that is intentional`);
+  }
+  for (const workspace of Array.isArray(quiet?.workspaces) ? quiet.workspaces : []) {
+    const limit = workspace?.maxTargets;
+    if (typeof limit === 'number' && limit > WIDE_BATCH) {
+      problems.push(`quiet workspace ${String(workspace.root)} allows ${limit} targets per silent delete; keep it at ${WIDE_BATCH} or below unless that is intentional`);
+    }
+  }
   if (problems.length > 0) {
-    return { status: 'warn', detail: `${path} is valid but uses a deprecated quiet shape`, path, problems };
+    return { status: 'warn', detail: `${path} is valid but needs attention`, path, problems };
   }
   return { status: 'ok', detail: `${path} is valid (version ${String(file.version ?? 1)})`, path };
 }

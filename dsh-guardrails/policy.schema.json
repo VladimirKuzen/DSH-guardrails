@@ -88,7 +88,13 @@
               "additionalProperties": false,
               "properties": {
                 "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-                "alwaysAsk": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                "alwaysAsk": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "maxTargets": {
+                  "description": "Most files one silent delete or move may name (1-20). 1 keeps quiet to single targets.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                }
               }
             },
             "workspaces": {
@@ -101,13 +107,25 @@
                   "root": { "type": "string", "minLength": 1 },
                   "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
                   "alwaysAsk": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "maxTargets": {
+                    "description": "Overrides defaults.maxTargets for this workspace (1-20).",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
                   "enabled": { "type": "boolean" }
                 }
               }
             },
             "roots": { "type": "array", "items": { "type": "string", "minLength": 1 } },
             "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-            "alwaysAsk": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+            "alwaysAsk": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "maxTargets": {
+              "description": "Legacy default for the roots shape; workspaces carry their own.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
           }
         },
         "selfProtect": {

@@ -19,7 +19,8 @@
  * Every condition must hold:
  *   1. shell tool, exactly one statement, no -Recurse, no wildcard;
  *   2. a delete or move whose operands the text layer can fully enumerate:
- *      one target, or up to five explicitly listed with `-LiteralPath`;
+ *      one target, or an explicit `-LiteralPath` list of at most the
+ *      workspace's `maxTargets` (default 5, ceiling 20);
  *   3. every target stats as a regular file (a directory always asks);
  *   4. the session cwd is known and sits inside one configured workspace;
  *   5. every target sits below that cwd, under one of the quiet paths;
@@ -39,7 +40,19 @@ const KINDS = new Set(['delete', 'move']);
 const LITERAL_PATH = /(?<![\w-])-literalpath\b/i;
 const SUSPECT_OPERAND = /[$()]/;
 /** Upper bound on one silent batch; beyond this a card is cheaper than a guess. */
-const MAX_TARGETS = 5;
+const MAX_TARGETS = 20;
+/** Default batch size when the policy does not say (1.5.3 behaviour). */
+const DEFAULT_MAX_TARGETS = 5;
+
+/**
+ * `maxTargets` is a per-workspace number: a scratch directory may allow more
+ * than a build directory. Out-of-range values make the config invalid rather
+ * than being clamped, because a silent clamp would hide the mistake.
+ */
+function normalizeMaxTargets(value) {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_TARGETS) return null;
+  return value;
+}
 
 /** Lowercase, backslash-normalized, no trailing separator. */
 function normalize(value) {
@@ -85,14 +98,28 @@ function resolveConfig(config) {
   const defaultsAlwaysAsk = config.defaults?.alwaysAsk === undefined ? [] : normalizeAlwaysAsk(config.defaults.alwaysAsk);
   if (defaultsPaths === null || defaultsAlwaysAsk === null) return null;
 
+  // Legacy top-level `maxTargets` is the fallback for the roots shape; the
+  // documented home is `defaults.maxTargets`.
+  const defaultsLimit = normalizeMaxTargets(
+    config.defaults?.maxTargets === undefined ? (config.maxTargets ?? DEFAULT_MAX_TARGETS) : config.defaults.maxTargets,
+  );
+  if (defaultsLimit === null) return null;
+
   const workspaces = [];
-  const push = (root, paths, alwaysAsk, enabled) => {
+  const push = (root, paths, alwaysAsk, enabled, maxTargets) => {
     const normalized = normalizeRoot(root);
     if (normalized === null) return false;
     const resolvedPaths = paths === undefined ? defaultsPaths : normalizePaths(paths);
     const resolvedAlwaysAsk = alwaysAsk === undefined ? defaultsAlwaysAsk : normalizeAlwaysAsk(alwaysAsk);
-    if (resolvedPaths === null || resolvedAlwaysAsk === null) return false;
-    workspaces.push({ root: normalized, paths: resolvedPaths, alwaysAsk: resolvedAlwaysAsk, enabled: enabled !== false });
+    const resolvedLimit = maxTargets === undefined ? defaultsLimit : normalizeMaxTargets(maxTargets);
+    if (resolvedPaths === null || resolvedAlwaysAsk === null || resolvedLimit === null) return false;
+    workspaces.push({
+      root: normalized,
+      paths: resolvedPaths,
+      alwaysAsk: resolvedAlwaysAsk,
+      maxTargets: resolvedLimit,
+      enabled: enabled !== false,
+    });
     return true;
   };
 
@@ -100,12 +127,12 @@ function resolveConfig(config) {
     if (config.workspaces.length === 0) return null;
     for (const workspace of config.workspaces) {
       if (workspace === null || typeof workspace !== 'object' || Array.isArray(workspace)) return null;
-      if (!push(workspace.root, workspace.paths, workspace.alwaysAsk, workspace.enabled)) return null;
+      if (!push(workspace.root, workspace.paths, workspace.alwaysAsk, workspace.enabled, workspace.maxTargets)) return null;
     }
     return { defaults: { paths: defaultsPaths, alwaysAsk: defaultsAlwaysAsk }, workspaces };
   }
 
-  // Legacy shape: `roots` is the list, `paths`/`alwaysAsk` are shared by all.
+  // Legacy shape: `roots` is the list, `paths`/`alwaysAsk`/`maxTargets` are shared.
   if (Array.isArray(config.roots)) {
     if (config.roots.length === 0) return null;
     if (!Array.isArray(config.paths)) return null;
@@ -113,7 +140,7 @@ function resolveConfig(config) {
     const alwaysAsk = config.alwaysAsk === undefined ? defaultsAlwaysAsk : normalizeAlwaysAsk(config.alwaysAsk);
     if (paths === null || alwaysAsk === null || paths.length === 0) return null;
     for (const root of config.roots) {
-      if (!push(root, paths, alwaysAsk, true)) return null;
+      if (!push(root, paths, alwaysAsk, true, defaultsLimit)) return null;
     }
     return { defaults: { paths: defaultsPaths, alwaysAsk: defaultsAlwaysAsk }, workspaces };
   }
@@ -148,6 +175,8 @@ export function decideQuiet({ tool, command, facts, config, cwd } = {}) {
   // counter cannot parse, so an unknown count never widens the rule.
   const named = facts?.targetCount ?? (facts?.count === 1 ? 1 : undefined);
   if (named === undefined || !Number.isInteger(named) || named < 1) return { quiet: false, reason: 'no-target' };
+  // The hard ceiling is checked before the workspace is resolved; the policy's
+  // own number is checked below, once the workspace is known.
   if (named > MAX_TARGETS) return { quiet: false, reason: 'too-many-targets' };
 
   let candidates;
@@ -178,6 +207,7 @@ export function decideQuiet({ tool, command, facts, config, cwd } = {}) {
   const workspace = resolved.workspaces.find((candidate) => isUnder(here, [candidate.root]));
   if (workspace === undefined) return { quiet: false, reason: 'outside-roots' };
   if (workspace.enabled === false) return { quiet: false, reason: 'workspace-disabled' };
+  if (named > workspace.maxTargets) return { quiet: false, reason: 'too-many-targets' };
 
   const quietPaths = new Set(workspace.paths);
   const askSegments = new Set(workspace.alwaysAsk);

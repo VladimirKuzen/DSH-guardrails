@@ -79,10 +79,10 @@
 ```json
 "quiet": {
   "enabled": true,
-  "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."] },
+  "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."], "maxTargets": 5 },
   "workspaces": [
     { "root": "D:\\work\\guardrails" },
-    { "root": "D:\\work\\site", "paths": ["tmp"] },
+    { "root": "D:\\work\\site", "paths": ["tmp"], "maxTargets": 2 },
     { "root": "D:\\work\\archive", "enabled": false }
   ]
 }
@@ -93,8 +93,11 @@
 - `paths` 是工作区根目录下**单段**的子目录名；其下再深的文件仍静默。直接放在
   工作区根目录的文件永远不静默——要静默就移进列出的子目录，或者留着弹卡。
 - 一条语句可以删除或移动**多个**文件，但只限显式 `-LiteralPath` 字面列表、最多
-  五个，并且每个都经 stat 确认是同一静默目录下的已存在普通文件。列表里出现目录、
+  `maxTargets` 项，并且每个都经 stat 确认是同一静默目录下的已存在普通文件。列表里出现目录、
   不存在的路径、通配符、`$(…)` 子表达式，或任一路径由变量拼出，整批都回到弹卡。
+- `maxTargets`（1–20 的整数，默认 5）按工作区设置，`defaults.maxTargets` 兜底；设成 `1`
+  就只静默单目标。上限 20 是因为再长的静默批次在审计里已经没法逐条核对；`doctor` 超过 10
+  会告警，但不判失败。
 - `defaults` 给没写 `paths`/`alwaysAsk` 的工作区兜底；工作区自己的列表是
   **替换**默认值，不合并。
 - `enabled: false` 只关这一个工作区的静默；顶层 `enabled` 仍是总开关。

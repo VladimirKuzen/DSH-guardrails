@@ -89,10 +89,10 @@ surgical:
 ```json
 "quiet": {
   "enabled": true,
-  "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."] },
+  "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."], "maxTargets": 5 },
   "workspaces": [
     { "root": "D:\\work\\guardrails" },
-    { "root": "D:\\work\\site", "paths": ["tmp"] },
+    { "root": "D:\\work\\site", "paths": ["tmp"], "maxTargets": 2 },
     { "root": "D:\\work\\archive", "enabled": false }
   ]
 }
@@ -105,10 +105,14 @@ surgical:
   nested below one of them is still quiet. A file directly in the workspace root
   is never quiet — move it into a listed directory or keep the card.
 - One statement may remove or move **several** files, but only as an explicit
-  `-LiteralPath` list of at most five entries, and only when every entry stats as
+  `-LiteralPath` list of at most `maxTargets` entries, and only when every entry stats as
   an existing regular file under the same quiet directory. A directory, a missing
   path, a wildcard, a subexpression such as `$(…)`, or a path built from a
   variable anywhere in the list turns the whole batch back into a card.
+- `maxTargets` (whole number 1–20, default 5) is set per workspace, with
+  `defaults.maxTargets` as the fallback; `1` keeps quiet to single targets. The
+  ceiling is 20 because a longer silent batch stops being checkable in the audit;
+  `doctor` warns above 10 but never fails on it.
 - `defaults` supplies `paths` and `alwaysAsk` for a workspace that omits them.
   A workspace's own lists **replace** the defaults, they do not merge.
 - `enabled: false` cuts quiet for that workspace only; the global `enabled` is
