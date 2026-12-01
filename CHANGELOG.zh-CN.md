@@ -20,7 +20,7 @@
   `doctor` 超过 10 会告警，但不判失败。
 - `rules.destructive.workspaceQuiet` 被拒（`quiet-legacy-key`）；1.5.3 之前的 `roots` 形状仍然生效但已废弃，
   `doctor` 会告警。新字段与迁移步骤见 `docs/POLICY.zh.md`。
-- 19 个测试文件、470 条断言；在一次性 `DSH_HOME` 里做 1.5.2 → 1.5.3 升级演练（41/41 文件逐字节一致、
+- 19 个测试文件、471 条断言；在一次性 `DSH_HOME` 里做 1.5.2 → 1.5.3 升级演练（41/41 文件逐字节一致、
   策略哈希不变、doctor 全绿）。`pnpm pack` 产物 41 个文件（约 87 KB）。
 
 ## [1.5.2] — 2026-11-21

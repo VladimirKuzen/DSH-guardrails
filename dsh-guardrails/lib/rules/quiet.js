@@ -181,6 +181,12 @@ export function decideQuiet({ tool, command, facts, config, cwd } = {}) {
 
   let candidates;
   if (named === 1) {
+    // One operand is not the same as one file: the text layer cannot tell a
+    // directory from a file or an absent path from a present one, so the stat
+    // layer still has to prove an existing regular file (`count` is 1 only then).
+    if (facts?.count !== 1) {
+      return { quiet: false, reason: facts?.isDir === true ? 'target-is-directory' : 'no-target' };
+    }
     candidates = [target];
   } else {
     // Multi-target is the conservative relaxation: only a `-LiteralPath` list whose

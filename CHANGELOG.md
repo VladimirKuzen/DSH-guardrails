@@ -24,7 +24,7 @@ Notable changes to the guardrail, newest first. Versions follow `dsh-guardrails/
 - `rules.destructive.workspaceQuiet` is rejected (`quiet-legacy-key`); the pre-1.5.3 `roots` shape still
   decides but is deprecated and `doctor` warns about it. `docs/POLICY.md` documents the new fields and
   the migration.
-- 470 assertions across 19 test files; a 1.5.2 → 1.5.3 upgrade drill in a throwaway `DSH_HOME` (41/41
+- 471 assertions across 19 test files; a 1.5.2 → 1.5.3 upgrade drill in a throwaway `DSH_HOME` (41/41
   files byte-identical, policy hash unchanged, doctor green). `pnpm pack` carries 41 entries (about
   87 KB).
 

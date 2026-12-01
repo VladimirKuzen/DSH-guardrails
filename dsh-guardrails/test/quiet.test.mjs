@@ -288,6 +288,20 @@ test('a list the parser could not fully resolve asks', () => {
   assert.equal(result.reason, 'unverifiable-targets');
 });
 
+test('a single target that is not a verified file asks', () => {
+  const missing = decide({
+    facts: facts({ target: `${CWD}\\_scratch\\gone.txt`, targetCount: 1, count: undefined }),
+  });
+  assert.equal(missing.quiet, false);
+  assert.equal(missing.reason, 'no-target');
+
+  const directory = decide({
+    facts: facts({ target: `${CWD}\\_scratch\\folder`, targetCount: 1, count: undefined, isDir: true }),
+  });
+  assert.equal(directory.quiet, false);
+  assert.equal(directory.reason, 'target-is-directory');
+});
+
 test('a subexpression in a literal list asks', () => {
   const result = decide({
     ...twoQuiet(),
