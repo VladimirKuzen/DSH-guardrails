@@ -188,17 +188,31 @@ export function commandTarget(command, options = {}) {
 }
 
 /**
+ * Resolve one operand the way the shell would: follow a variable assigned in
+ * the same command, expand `~`/`%VAR%`, and anchor a relative path at the
+ * session cwd. An operand that still carries a variable resolves to ''.
+ */
+function resolveOperand(raw, command, env, cwd) {
+  const named = followVariables(raw, command);
+  const shown = displayPath(named, env);
+  if (shown === '' || isUnresolved(shown)) return '';
+  if (/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(shown)) return shown;
+  if (cwd === '') return '';
+  return `${cwd.replace(/[\\/]+$/, '')}\\${shown.replace(/^[\\/]+/, '')}`;
+}
+
+/**
  * Path operands named by one flag (`-Path`, `-LiteralPath`): everything up to
- * the next switch, with a comma list counted item by item. Quoted values may
+ * the next switch, with a comma list split item by item. Quoted values may
  * contain spaces (`"D:\My Documents\x.txt","y.txt"`), so this scans characters
  * instead of splitting on whitespace.
  */
 function operandsAfterFlag(rest) {
-  let total = 0;
+  const out = [];
   let current = '';
   let quote = '';
   const flush = () => {
-    if (current.trim() !== '') total += 1;
+    if (current.trim() !== '') out.push(current.trim());
     current = '';
   };
   for (const ch of rest) {
@@ -219,13 +233,46 @@ function operandsAfterFlag(rest) {
     current += ch;
   }
   flush();
-  return total;
+  return out;
+}
+
+/**
+ * Every path operand a statement names, in the order written.
+ * A statement without a path flag falls back to path-like tokens. The list is
+ * what multi-target quiet verifies one entry at a time; `pathOperandCount` is
+ * only its length.
+ * @param {string} statement
+ * @param {{unix?: boolean}} [options]
+ * @returns {string[]}
+ */
+export function pathOperands(statement, options = {}) {
+  const text = str(statement);
+  if (text === '') return [];
+  const pathLike = options.unix === true ? LOOKS_LIKE_ANY : LOOKS_LIKE_WINDOWS;
+
+  const flags = [...text.matchAll(/(?<![\w-])-(?:literal)?path\b/gi)];
+  if (flags.length > 0) {
+    const out = [];
+    for (const flag of flags) out.push(...operandsAfterFlag(text.slice((flag.index ?? 0) + flag[0].length)));
+    return out;
+  }
+
+  const quoted = [];
+  for (const match of text.matchAll(QUOTED)) {
+    const value = match[1] ?? match[2] ?? '';
+    if (pathLike.test(value)) quoted.push(value);
+  }
+  if (quoted.length > 0) return quoted;
+  const bare = [];
+  for (const token of text.split(/\s+/)) {
+    const value = token.replace(/^["']|["']$/g, '');
+    if (pathLike.test(value)) bare.push(value);
+  }
+  return bare;
 }
 
 /**
  * How many path operands a statement names, when that can be counted.
- * A statement without a path flag falls back to path-like tokens; when even
- * that finds nothing the count is undefined, so callers treat it as "not one".
  * @param {string} statement
  * @param {{unix?: boolean}} [options]
  * @returns {number | undefined}
@@ -233,24 +280,7 @@ function operandsAfterFlag(rest) {
 export function pathOperandCount(statement, options = {}) {
   const text = str(statement);
   if (text === '') return undefined;
-  const pathLike = options.unix === true ? LOOKS_LIKE_ANY : LOOKS_LIKE_WINDOWS;
-
-  const flags = [...text.matchAll(/(?<![\w-])-(?:literal)?path\b/gi)];
-  if (flags.length > 0) {
-    let total = 0;
-    for (const flag of flags) total += operandsAfterFlag(text.slice((flag.index ?? 0) + flag[0].length));
-    return total;
-  }
-
-  let total = 0;
-  for (const match of text.matchAll(QUOTED)) {
-    if (pathLike.test(match[1] ?? match[2] ?? '')) total += 1;
-  }
-  if (total > 0) return total;
-  for (const token of text.split(/\s+/)) {
-    if (pathLike.test(token.replace(/^["']|["']$/g, ''))) total += 1;
-  }
-  return total;
+  return pathOperands(text, options).length;
 }
 
 /** Split a shell command into statements we can reason about one at a time. */
@@ -368,7 +398,22 @@ export function collectFacts(call, verdict, env = {}, options = {}) {
   const action = shell ? worstActionStatement(command) : { statement: '', kind: '' };
   // The command text proves the operand count even when the stat cannot: two
   // paths in one `Remove-Item` must never look like one file.
-  const targetCount = shell ? pathOperandCount(action.statement, { unix: name === 'bash' }) : undefined;
+  const operands = shell ? pathOperands(action.statement, { unix: name === 'bash' }) : [];
+  const targetCount = shell ? operands.length : undefined;
+  // Multi-target quiet verifies each operand separately, so each one needs its
+  // own stat; a relative operand is resolved against the session cwd.
+  const operandCwd = str(options.cwd ?? env.CWD ?? '');
+  const targets = shell && targetCount > 1
+    ? operands.map((raw) => {
+      const path = resolveOperand(raw, command, env, operandCwd);
+      const stat = path === '' ? undefined : safeStat(io, path);
+      return {
+        path,
+        exists: stat === undefined ? undefined : true,
+        isDir: stat === undefined ? undefined : stat.isDirectory(),
+      };
+    })
+    : undefined;
   let kind = classify(call, verdict);
   // Reserved for a future rule that gates directory creation itself. Under the
   // current rules a shell `New-Item -ItemType Directory` is only gated when it
@@ -437,6 +482,7 @@ export function collectFacts(call, verdict, env = {}, options = {}) {
     isDir,
     count,
     targetCount,
+    ...(targets === undefined ? {} : { targets }),
     recursive,
     lines: lineCount,
     reversible,

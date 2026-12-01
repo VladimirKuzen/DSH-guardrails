@@ -104,6 +104,11 @@ surgical:
 - `paths` are single directory names directly under the workspace root; any file
   nested below one of them is still quiet. A file directly in the workspace root
   is never quiet — move it into a listed directory or keep the card.
+- One statement may remove or move **several** files, but only as an explicit
+  `-LiteralPath` list of at most five entries, and only when every entry stats as
+  an existing regular file under the same quiet directory. A directory, a missing
+  path, a wildcard, a subexpression such as `$(…)`, or a path built from a
+  variable anywhere in the list turns the whole batch back into a card.
 - `defaults` supplies `paths` and `alwaysAsk` for a workspace that omits them.
   A workspace's own lists **replace** the defaults, they do not merge.
 - `enabled: false` cuts quiet for that workspace only; the global `enabled` is

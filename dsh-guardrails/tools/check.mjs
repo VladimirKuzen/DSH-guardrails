@@ -200,7 +200,7 @@ export function run(argv, {
 
   let facts = null;
   try {
-    facts = collectFacts(call, verdict, { ...process.env, ...env }, { roots: factRoots(loaded.policy, env) });
+    facts = collectFacts(call, verdict, { ...process.env, ...env }, { roots: factRoots(loaded.policy, env), cwd });
   } catch {
     facts = null;
   }

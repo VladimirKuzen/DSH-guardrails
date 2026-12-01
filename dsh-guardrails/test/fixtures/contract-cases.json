@@ -827,8 +827,8 @@
       }
     },
     "io": { "type": "file" },
-    "expect": { "decision": "review", "rule": "R2", "exitCode": 2 },
-    "note": "two paths in one statement never count as one file, even though the first exists (Q-1)"
+    "expect": { "decision": "allow", "rule": "R2", "exitCode": 0 },
+    "note": "Q-1 closed: an explicit -LiteralPath list is quiet when every operand is a verified file under the quiet path"
   },
   {
     "id": "quiet-cross-workspace",

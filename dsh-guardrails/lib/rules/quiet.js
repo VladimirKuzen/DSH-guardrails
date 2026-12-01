@@ -18,10 +18,12 @@
  *
  * Every condition must hold:
  *   1. shell tool, exactly one statement, no -Recurse, no wildcard;
- *   2. a single-target delete or move (the command itself names one operand);
- *   3. the session cwd is known and sits inside one configured workspace;
- *   4. the target sits below that cwd, under one of the quiet paths;
- *   5. no path segment is in `alwaysAsk`, and the target is not the quiet
+ *   2. a delete or move whose operands the text layer can fully enumerate:
+ *      one target, or up to five explicitly listed with `-LiteralPath`;
+ *   3. every target stats as a regular file (a directory always asks);
+ *   4. the session cwd is known and sits inside one configured workspace;
+ *   5. every target sits below that cwd, under one of the quiet paths;
+ *   6. no path segment is in `alwaysAsk`, and no target is the quiet
  *      directory itself.
  * `-Force` is allowed when the call is otherwise single-target and
  * non-recursive: in PowerShell almost every delete carries it.
@@ -33,6 +35,11 @@ import { isUnresolved, splitStatements } from '../facts.js';
 const WILDCARD = /[*?[]/;
 const RECURSIVE = /-recurse\b|\b(?:rd|rmdir|del|erase)\s+\/s\b/i;
 const KINDS = new Set(['delete', 'move']);
+/** A multi-target list must be literal and free of indirection. */
+const LITERAL_PATH = /(?<![\w-])-literalpath\b/i;
+const SUSPECT_OPERAND = /[$()]/;
+/** Upper bound on one silent batch; beyond this a card is cheaper than a guess. */
+const MAX_TARGETS = 5;
 
 /** Lowercase, backslash-normalized, no trailing separator. */
 function normalize(value) {
@@ -136,11 +143,32 @@ export function decideQuiet({ tool, command, facts, config, cwd } = {}) {
   if (isUnresolved(target)) return { quiet: false, reason: 'unresolved' };
   if (!KINDS.has(facts?.kind)) return { quiet: false, reason: 'kind' };
 
-  // The command itself must name exactly one operand. `targetCount` comes from
-  // the command text; `count` (stat-derived) is the fallback for shapes the
+  // The command text proves how many operands it names. `targetCount` comes
+  // from the text; `count` (stat-derived) is the fallback for shapes the
   // counter cannot parse, so an unknown count never widens the rule.
   const named = facts?.targetCount ?? (facts?.count === 1 ? 1 : undefined);
-  if (named !== 1) return { quiet: false, reason: 'multi-target' };
+  if (named === undefined || !Number.isInteger(named) || named < 1) return { quiet: false, reason: 'no-target' };
+  if (named > MAX_TARGETS) return { quiet: false, reason: 'too-many-targets' };
+
+  let candidates;
+  if (named === 1) {
+    candidates = [target];
+  } else {
+    // Multi-target is the conservative relaxation: only a `-LiteralPath` list whose
+    // every operand was parsed, stat'd as a regular file, and verified below.
+    // Anything the text layer cannot see (variables, subexpressions) keeps the
+    // card, because an unseen operand could point outside the quiet paths.
+    if (!LITERAL_PATH.test(command)) return { quiet: false, reason: 'multi-target-flag' };
+    if (SUSPECT_OPERAND.test(command)) return { quiet: false, reason: 'unsafe-operand' };
+    const listed = Array.isArray(facts?.targets) ? facts.targets : [];
+    if (listed.length !== named) return { quiet: false, reason: 'unverifiable-targets' };
+    if (listed.some((entry) => typeof entry?.path !== 'string' || entry.path === '')) {
+      return { quiet: false, reason: 'unresolved' };
+    }
+    if (listed.some((entry) => entry.exists !== true)) return { quiet: false, reason: 'no-target' };
+    if (listed.some((entry) => entry.isDir === true)) return { quiet: false, reason: 'target-is-directory' };
+    candidates = listed.map((entry) => entry.path);
+  }
 
   const resolved = resolveConfig(config);
   if (resolved === null) return { quiet: false, reason: 'config-invalid' };
@@ -151,18 +179,23 @@ export function decideQuiet({ tool, command, facts, config, cwd } = {}) {
   if (workspace === undefined) return { quiet: false, reason: 'outside-roots' };
   if (workspace.enabled === false) return { quiet: false, reason: 'workspace-disabled' };
 
-  // Target must sit below the session cwd, not merely below the same root: this
-  // is what makes cross-workspace quiet impossible.
-  const path = normalize(target);
-  if (!isUnder(path, [here]) || path === here) return { quiet: false, reason: 'outside-cwd' };
+  const quietPaths = new Set(workspace.paths);
+  const askSegments = new Set(workspace.alwaysAsk);
 
-  const relative = path.slice(here.length + 1);
-  const segments = relative.split('\\');
-  const first = segments[0];
-  if (!workspace.paths.includes(first)) return { quiet: false, reason: 'outside-paths' };
-  if (relative === first) return { quiet: false, reason: 'always-ask' }; // the quiet dir itself
-  if (segments.some((segment) => workspace.alwaysAsk.includes(segment))) return { quiet: false, reason: 'always-ask' };
-  if (segments.includes('..')) return { quiet: false, reason: 'always-ask' };
+  // Every candidate must sit below the session cwd, not merely below the same
+  // root: this is what makes cross-workspace quiet impossible.
+  for (const candidate of candidates) {
+    const path = normalize(candidate);
+    if (!isUnder(path, [here]) || path === here) return { quiet: false, reason: 'outside-cwd' };
+
+    const relative = path.slice(here.length + 1);
+    const segments = relative.split('\\');
+    const first = segments[0];
+    if (!quietPaths.has(first)) return { quiet: false, reason: 'outside-paths' };
+    if (relative === first) return { quiet: false, reason: 'always-ask' }; // the quiet dir itself
+    if (segments.some((segment) => askSegments.has(segment))) return { quiet: false, reason: 'always-ask' };
+    if (segments.includes('..')) return { quiet: false, reason: 'always-ask' };
+  }
 
   return { quiet: true, reason: 'eligible' };
 }

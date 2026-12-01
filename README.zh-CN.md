@@ -190,8 +190,9 @@ dsh plugin --profile desktop add @vladimirkuzen/dsh-guardrails
 `audit.format: "v1"` 可退回旧的单文件日志。
 
 `rules.quiet`（默认关闭）列出允许"临时文件清理不弹卡"的工作区，条件是：shell 命令只有一条语句、
-只有一个具名目标、不带 `-Recurse`、不含通配符，目标位于会话 cwd 之下、cwd 落在某个已配置工作区内、
-且目标在该工作区 `paths` 的某一项下层。`-Force` 在这些条件都满足时允许。其余情形照常弹卡；R1、R3
+不带 `-Recurse`、不含通配符，并且只写一个目标，或写最多五个文件的显式 `-LiteralPath` 列表——
+其中每个都必须经 stat 确认是会话 cwd 之下、已配置工作区内、该工作区 `paths` 某一项下层的已存在
+普通文件。`-Force` 在这些条件都满足时允许。其余情形照常弹卡；R1、R3
 与 critical 层完全不受影响，一个工作区里的会话也永远静默不了另一个工作区的删除。cwd 未知时静默保持
 关闭并写一条 `cwd-unknown`，从审计就能回答"这次为什么弹卡"。1.5.3 之前的形状（`roots` + 共用
 `paths`）仍然生效但已废弃，`doctor` 会告警；`rules.destructive.workspaceQuiet` 则直接拒绝

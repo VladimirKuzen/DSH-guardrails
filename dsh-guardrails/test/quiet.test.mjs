@@ -182,16 +182,119 @@ test('a move counts as a single-target delete', () => {
   assert.equal(decide({ facts: facts({ kind: 'move' }) }).quiet, true);
 });
 
-test('more than one named target asks', () => {
-  const result = decide({ facts: facts({ targetCount: 2 }) });
+test('more than one named target asks when the list is not literal', () => {
+  const result = decide({
+    command: `Remove-Item '${CWD}\\_scratch\\a.txt','${CWD}\\_scratch\\b.txt' -Force`,
+    facts: facts({ targetCount: 2 }),
+  });
   assert.equal(result.quiet, false);
-  assert.equal(result.reason, 'multi-target');
+  assert.equal(result.reason, 'multi-target-flag');
 });
 
 test('an unknown target count asks', () => {
-  const result = decide({ facts: facts({ count: undefined }) });
+  const result = decide({ facts: facts({ count: undefined, targetCount: undefined }) });
   assert.equal(result.quiet, false);
-  assert.equal(result.reason, 'multi-target');
+  assert.equal(result.reason, 'no-target');
+});
+
+const listed = (paths) => paths.map((path) => ({ path, exists: true, isDir: false }));
+const twoQuiet = () => ({
+  command: `Remove-Item -LiteralPath '${CWD}\\_scratch\\a.txt','${CWD}\\_scratch\\b.txt' -Force`,
+  facts: facts({
+    target: `${CWD}\\_scratch\\a.txt`,
+    targetCount: 2,
+    targets: listed([`${CWD}\\_scratch\\a.txt`, `${CWD}\\_scratch\\b.txt`]),
+  }),
+});
+
+test('two explicitly listed temp files are quiet', () => {
+  assert.deepEqual(decide(twoQuiet()), { quiet: true, reason: 'eligible' });
+});
+
+test('five listed files are still quiet', () => {
+  const paths = ['a', 'b', 'c', 'd', 'e'].map((name) => `${CWD}\\_scratch\\${name}.txt`);
+  const result = decide({
+    command: `Remove-Item -LiteralPath ${paths.map((path) => `'${path}'`).join(',')} -Force`,
+    facts: facts({ target: paths[0], targetCount: 5, targets: listed(paths) }),
+  });
+  assert.equal(result.quiet, true);
+});
+
+test('a sixth listed file asks', () => {
+  const paths = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${CWD}\\_scratch\\${name}.txt`);
+  const result = decide({
+    command: `Remove-Item -LiteralPath ${paths.map((path) => `'${path}'`).join(',')} -Force`,
+    facts: facts({ target: paths[0], targetCount: 6, targets: listed(paths) }),
+  });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'too-many-targets');
+});
+
+test('one listed path outside the quiet paths asks for the whole batch', () => {
+  const result = decide({
+    ...twoQuiet(),
+    facts: facts({
+      target: `${CWD}\\_scratch\\a.txt`,
+      targetCount: 2,
+      targets: listed([`${CWD}\\_scratch\\a.txt`, `${CWD}\\src\\b.txt`]),
+    }),
+  });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'outside-paths');
+});
+
+test('one listed directory asks for the whole batch', () => {
+  const result = decide({
+    ...twoQuiet(),
+    facts: facts({
+      target: `${CWD}\\_scratch\\a.txt`,
+      targetCount: 2,
+      targets: [
+        { path: `${CWD}\\_scratch\\a.txt`, exists: true, isDir: false },
+        { path: `${CWD}\\_scratch\\sub`, exists: true, isDir: true },
+      ],
+    }),
+  });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'target-is-directory');
+});
+
+test('a listed path that does not exist asks', () => {
+  const result = decide({
+    ...twoQuiet(),
+    facts: facts({
+      target: `${CWD}\\_scratch\\a.txt`,
+      targetCount: 2,
+      targets: [
+        { path: `${CWD}\\_scratch\\a.txt`, exists: true, isDir: false },
+        { path: `${CWD}\\_scratch\\gone.txt`, exists: undefined, isDir: undefined },
+      ],
+    }),
+  });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'no-target');
+});
+
+test('a list the parser could not fully resolve asks', () => {
+  const result = decide({
+    ...twoQuiet(),
+    facts: facts({
+      target: `${CWD}\\_scratch\\a.txt`,
+      targetCount: 2,
+      targets: [{ path: `${CWD}\\_scratch\\a.txt`, exists: true, isDir: false }],
+    }),
+  });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'unverifiable-targets');
+});
+
+test('a subexpression in a literal list asks', () => {
+  const result = decide({
+    ...twoQuiet(),
+    command: `Remove-Item -LiteralPath '${CWD}\\_scratch\\a.txt',$(Get-Item '${CWD}\\_scratch\\b.txt') -Force`,
+  });
+  assert.equal(result.quiet, false);
+  assert.equal(result.reason, 'unsafe-operand');
 });
 
 test('multi-statement commands ask', () => {

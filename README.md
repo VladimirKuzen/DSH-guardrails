@@ -211,8 +211,9 @@ bad edit — and one `config-invalid` record says which field was wrong. `audit.
 the old single-file log.
 
 `rules.quiet` (off by default) lists the workspaces where the routine cleanup of one temp file may skip
-the card: the shell call has exactly one statement and one named target, no `-Recurse`, no wildcard, and
-the target sits below the session cwd, inside a configured workspace, under one of that workspace's
+the card: the shell call has exactly one statement, no `-Recurse`, no wildcard, and names either one
+target or an explicit `-LiteralPath` list of at most five files — each of which stats as an existing
+regular file below the session cwd, inside a configured workspace, under one of that workspace's
 `paths`. `-Force` is allowed when those hold. Anything else still asks; R1, R3 and the critical tier are
 untouched, and a session in one workspace can never quiet a delete in another. An unknown cwd keeps quiet
 off and writes one `cwd-unknown` record, so the question is answerable from the audit. The pre-1.5.3

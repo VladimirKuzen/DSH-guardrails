@@ -454,10 +454,11 @@ export function apply(ctx, config = {}) {
 
     let facts = null;
     let displayReason;
+    const quietCwd = resolveCwd(exec).cwd;
     try {
       const roots = factRoots(policy, envForRules());
-      const factsEnv = { ...process.env, ...envForRules(), CWD: resolveCwd(exec).cwd ?? '' };
-      facts = collectFacts(exec, verdict, factsEnv, { roots });
+      const factsEnv = { ...process.env, ...envForRules(), CWD: quietCwd ?? '' };
+      facts = collectFacts(exec, verdict, factsEnv, { roots, cwd: quietCwd });
     } catch {
       facts = null;
     }
@@ -465,7 +466,6 @@ export function apply(ctx, config = {}) {
     // P1.7 workspace quiet: only turns an ordinary "clean up a temp file" ask
     // into an allow. The decision itself lives in `lib/finalize.js` so the CLI
     // and the contract runner cannot drift from the host.
-    const quietCwd = resolveCwd(exec).cwd;
     const quieted = applyWorkspaceQuiet({
       policy,
       call: exec,

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { collectFacts, commandTarget, clipPath, displayPath, pathOperandCount } from '../lib/facts.js';
+import { collectFacts, commandTarget, clipPath, displayPath, pathOperandCount, pathOperands } from '../lib/facts.js';
 
 const env = {
   USERPROFILE: 'C:\\Users\\Tester',
@@ -349,4 +349,46 @@ test('facts: two named targets are reported even when the first exists', () => {
   });
   assert.equal(facts.targetCount, 2);
   assert.equal(facts.count, 1);
+});
+
+// --- pathOperands: the list itself, not just its length ----------------------
+
+test('pathOperands: a quoted comma list keeps every element whole', () => {
+  const text = 'Remove-Item -LiteralPath "D:\\My Documents\\a b\\q1.tmp","D:\\My Documents\\a b\\q2.tmp" -Force';
+  assert.deepEqual(pathOperands(text), ['D:\\My Documents\\a b\\q1.tmp', 'D:\\My Documents\\a b\\q2.tmp']);
+});
+
+test('pathOperands: a bare comma list keeps both items', () => {
+  assert.deepEqual(pathOperands('Remove-Item -Path a.txt,b.txt'), ['a.txt', 'b.txt']);
+});
+
+test('pathOperands: a path with spaces stays one item', () => {
+  assert.deepEqual(pathOperands('Remove-Item -LiteralPath "D:\\My Documents\\a b\\q1.tmp" -Force'), [
+    'D:\\My Documents\\a b\\q1.tmp',
+  ]);
+});
+
+test('facts: multi-target entries resolve relative operands against the cwd', () => {
+  const facts = factsOf(
+    { name: 'pwsh', arguments: { command: "Remove-Item -LiteralPath 'a.txt','C:\\work\\missing.txt' -Force" } },
+    { rule: 'R2', mode: 'ask' },
+    { cwd: 'C:\\work' },
+  );
+  assert.equal(facts.targetCount, 2);
+  assert.deepEqual(facts.targets, [
+    { path: 'C:\\work\\a.txt', exists: true, isDir: false },
+    { path: 'C:\\work\\missing.txt', exists: undefined, isDir: undefined },
+  ]);
+});
+
+test('facts: a single target carries no target list', () => {
+  const facts = factsOf({ name: 'pwsh', arguments: { command: 'Remove-Item -LiteralPath "C:\\work\\a.txt" -Force' } });
+  assert.equal(facts.targetCount, 1);
+  assert.equal(facts.targets, undefined);
+});
+
+test('facts: a relative operand without a cwd cannot be resolved', () => {
+  const facts = factsOf({ name: 'pwsh', arguments: { command: "Remove-Item -LiteralPath 'a.txt','b.txt' -Force" } });
+  assert.equal(facts.targets[0].path, '');
+  assert.equal(facts.targets[0].exists, undefined);
 });
