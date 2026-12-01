@@ -10,7 +10,7 @@
 - **可审计**：每次被拦截的调用写一行 JSONL；密钥永远不以明文落盘。
 - **仅 Windows**，1.x。路径语义按 Windows 处理（`~`、`%VAR%`、`$env:VAR`、反斜杠）。
 
-**状态**：v1.5.2。P1.6 系统级硬停与审计 v2 已在 Windows 11 上完成 live 验收（2026-11-15）：deny 不弹卡、
+**状态**：v1.5.3。P1.6 系统级硬停与审计 v2 已在 Windows 11 上完成 live 验收（2026-11-15）：deny 不弹卡、
 命令不执行；批准后的调用产生完整的 `requested → delivered → outcome → executed` 链并带 payload；
 `--verify` 能校验哈希链。此后又加入了排序引擎（`version: 2`）、自定义 `entries`、`observe`、
 两阶段预演、工作区静默与 `check` 命令行，并逐项做过 live 验收；每一步的原因与验证方式记在
@@ -172,9 +172,8 @@ dsh plugin --profile desktop add @vladimirkuzen/dsh-guardrails
     "secrets":        { "mode": "ask", "patterns": [] },
     "selfProtect":    { "mode": "ask", "paths": [] },
     "quiet":          { "enabled": false,
-                        "roots": ["D:\\work\\guardrails"],
-                        "paths": ["_scratch", "build", "dist"],
-                        "alwaysAsk": [".git", ".", ".."] }
+                        "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."] },
+                        "workspaces": [{ "root": "D:\\work\\guardrails" }] }
   },
   "entries": [
     { "id": "no-force-push", "tool": ["pwsh", "bash"], "mode": "deny",
@@ -190,12 +189,13 @@ dsh plugin --profile desktop add @vladimirkuzen/dsh-guardrails
 门禁不会因为一次误编辑而消失——同时写一条 `config-invalid`，记录里点名哪个字段错了。
 `audit.format: "v1"` 可退回旧的单文件日志。
 
-`rules.quiet`（默认关闭）只把“清理自己工作区里的临时文件”从弹卡变成静默放行，条件是：
-shell 命令只有一条语句、只有一个目标、不带 `-Recurse`、不含通配符、路径是绝对路径且位于 `roots` 之下、
-并且落在 `paths` 的某一项下层。`-Force` 在上述条件都满足时允许。其余情形照常弹卡；R1、R3 与 critical
-层完全不受影响。若拿到的 cwd 不在 `roots` 下，quiet 会整体关闭并写一条 `config-invalid`；拿不到 cwd 时，
-带 `cwdUnder` 的 `entries` 不会命中，同样写一条 `config-invalid` 说明原因。旧位置
-（`rules.destructive.workspaceQuiet`）仍然有效并在加载时迁移，但两处同时写会被拒绝。
+`rules.quiet`（默认关闭）列出允许"临时文件清理不弹卡"的工作区，条件是：shell 命令只有一条语句、
+只有一个具名目标、不带 `-Recurse`、不含通配符，目标位于会话 cwd 之下、cwd 落在某个已配置工作区内、
+且目标在该工作区 `paths` 的某一项下层。`-Force` 在这些条件都满足时允许。其余情形照常弹卡；R1、R3
+与 critical 层完全不受影响，一个工作区里的会话也永远静默不了另一个工作区的删除。cwd 未知时静默保持
+关闭并写一条 `cwd-unknown`，从审计就能回答"这次为什么弹卡"。1.5.3 之前的形状（`roots` + 共用
+`paths`）仍然生效但已废弃，`doctor` 会告警；`rules.destructive.workspaceQuiet` 则直接拒绝
+（`quiet-legacy-key`）。每个工作区的可配字段见 [docs/POLICY.zh.md](dsh-guardrails/docs/POLICY.zh.md)。
 
 `entries` 是写自己规则的地方；里面的 `mode: "allow"` 是"声明 + 留痕"，不是豁免。放宽的三步走、
 以及"降档 + 用 `entries.deny` 把危险子集捞回来"的做法，见

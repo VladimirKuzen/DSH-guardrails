@@ -110,6 +110,20 @@ test('a missing policy is a warning, not a failure', () => {
   assert.match(text, /built-in defaults/);
 });
 
+test('the legacy quiet roots shape warns but does not fail', () => {
+  const { home } = goodHome({
+    policy: {
+      version: 2,
+      rules: { quiet: { enabled: true, roots: ['D:\\work\\proj'], paths: ['_scratch'] } },
+    },
+  });
+  const { code, text } = doctor(['--profile', 'desktop'], home);
+  assert.equal(code, 0);
+  assert.match(text, /warn\s+policy/);
+  assert.match(text, /deprecated quiet shape/);
+  assert.match(text, /workspaces/);
+});
+
 test('a valid audit chain passes and a tampered record fails', () => {
   const { home } = goodHome();
   const dir = addAuditRecords(home, 2);

@@ -36,7 +36,7 @@
     "destructive": { "mode": "ask", "patterns": [], "dryRun": { "enabled": false, "minChars": 400, "minStatements": 3, "dynamicTarget": true } },
     "secrets": { "mode": "ask", "patterns": [] },
     "selfProtect": { "mode": "ask", "paths": [] },
-    "quiet": { "enabled": false, "roots": [], "paths": ["_scratch"], "alwaysAsk": [".git", ".", ".."] }
+    "quiet": { "enabled": false, "defaults": { "paths": ["_scratch"], "alwaysAsk": [".git", ".", ".."] }, "workspaces": [] }
   }
 }
 ```
@@ -63,14 +63,44 @@
 
 没有"按命令豁免"的开关。可用的手段，从最细到最粗：
 
-1. **让 workspace quiet 决定。** `rules.quiet.enabled: true` 并把 `roots` 设成
-   工作区，工作区内一次例行删除（单语句、一个能解析的文件、不是目录本身、
-   不是 `.git`）可以不弹卡，记 `allowed` + `quiet: "workspace"`；其他照旧问。
+1. **让 workspace quiet 决定。** `rules.quiet` 列出允许"例行删除不弹卡"的工作区
+   （单语句、一个具名文件、不带 `-Recurse`、无通配符、不是静默目录本身、不在
+   `.git` 里）。会话 cwd 必须已知且落在某个已配置工作区内，目标必须在 cwd 之下——
+   一个工作区里的会话永远不能静默另一个工作区的删除。放行记 `allowed` +
+   `quiet: "workspace"`；其他照旧问。
 2. **调干跑阈值**或关掉它——它只改变"什么时候先别弹卡"，不改变放行什么。
 3. **降某一档的 mode。** `observe` 只记不问；`allow` 直接放行（仅 v2）。
    一次改一档，不要用 `enabled: false`。
 4. **缩小某一档的视野**——`protectDshHome.roots`、`selfProtect.paths`、
-   `quiet.paths`。
+   某个工作区自己的 `paths`。
+
+### 工作区静默
+
+```json
+"quiet": {
+  "enabled": true,
+  "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."] },
+  "workspaces": [
+    { "root": "D:\\work\\guardrails" },
+    { "root": "D:\\work\\site", "paths": ["tmp"] },
+    { "root": "D:\\work\\archive", "enabled": false }
+  ]
+}
+```
+
+- `root` 是盘符或 UNC 路径、至少两段；这里**不展开** `~`、`%VAR%`、`$env:`，
+  静默判定不能依赖一个可能变化的变量。
+- `paths` 是工作区根目录下**单段**的子目录名；其下再深的文件仍静默。直接放在
+  工作区根目录的文件永远不静默——要静默就移进列出的子目录，或者留着弹卡。
+- `defaults` 给没写 `paths`/`alwaysAsk` 的工作区兜底；工作区自己的列表是
+  **替换**默认值，不合并。
+- `enabled: false` 只关这一个工作区的静默；顶层 `enabled` 仍是总开关。
+- cwd 未知（会话没 cwd、也没有 `workdir`）时静默保持关闭，每进程写一条
+  `cwd-unknown` 审计——"这次为什么弹卡"能当场查。
+- 1.5.3 之前的形状（`roots` + 共用 `paths`）仍然生效，但已废弃：
+  `tools/doctor.mjs` 会告警，下一版移除。方便时改成 `workspaces`。
+- `rules.destructive.workspaceQuiet` 现在**被拒**（`quiet-legacy-key`）：把整块
+  挪到 `rules.quiet` 再跑一次校验。
 
 如果某一档降成 `observe`/`allow` 而里面本来有该挡的，就用 `entries` 的 `deny`
 把危险子集捞回来——`examples/policy/relax-with-guard.json` 就是这种白名单反转。
@@ -158,7 +188,10 @@ node tools/check.mjs --policy path/to/policy.json --validate
 | `version: 1` 里写 `allow` | 整份被拒（`allow-requires-v2`），继续用上一份好策略 |
 | `version: 1` 里写 `observe` | 同上（`observe-requires-v2`） |
 | `version: 1` 里写 `entries` | 同上（`entries-require-v2`） |
-| `rules.quiet` 与 `rules.destructive.workspaceQuiet` 同时存在 | 被拒（`quiet-duplicate`） |
+| 出现 `rules.destructive.workspaceQuiet` | 被拒（`quiet-legacy-key`）；挪到 `rules.quiet` |
+| `workspaces` 与 `roots` 同时存在 | 被拒（`quiet-roots-paths-conflict`） |
+| `quiet.enabled: true` 却没有工作区 | 被拒（`quiet-workspace-shape`） |
+| `paths` 里写带分隔符的路径（`a\\b`） | 被拒（`quiet-workspace-shape`）；`paths` 只收单段 |
 | `selfProtect.mode: "off"` | 被拒（`self-protect-not-disableable`） |
 | `critical.mode: "observe"` | 被拒（`critical-mode-invalid`） |
 | 正则没写 `^` | 被拒（`command-matches-unanchored`） |
@@ -168,4 +201,8 @@ node tools/check.mjs --policy path/to/policy.json --validate
 
 `observe` 与 `allow` 不会让护栏更安全，只会更安静。这里没有沙箱：宿主之外的进程、
 绕过解析器的编码/拼接，都在这条线之外。插件依赖什么、宿主改了会怎样，见
+
+已废弃的 `roots` 形状是"静默目录保持窄"的例外：它的 `paths` 是拿 `roots` 之下**第一段**去比，
+所以 `paths` 里写上工作区目录名，整个工作区以下都会静默；它的 cwd 也只与 `roots` 比，不与
+目标所属工作区比。`workspaces` 形状把这两个口子都收掉了——在意静默边界就迁移。
 `docs/DSH-API.md`。

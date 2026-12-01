@@ -184,6 +184,15 @@ function checkPolicy(home, loaded, override) {
   }
   const report = validatePolicy(file);
   if (!report.ok) return { status: 'fail', detail: `${path}: ${describeErrors(report.errors)}`, path };
+  // The legacy `roots` shape still decides at read time (see lib/rules/quiet.js)
+  // but every new policy should use workspaces; say so instead of staying silent.
+  const problems = [];
+  if (Array.isArray(file.rules?.quiet?.roots) && !Array.isArray(file.rules.quiet.workspaces)) {
+    problems.push('rules.quiet.roots is deprecated: switch to "workspaces": [{ "root": "D:\\\\work\\\\project" }] (paths may be set per workspace)');
+  }
+  if (problems.length > 0) {
+    return { status: 'warn', detail: `${path} is valid but uses a deprecated quiet shape`, path, problems };
+  }
   return { status: 'ok', detail: `${path} is valid (version ${String(file.version ?? 1)})`, path };
 }
 

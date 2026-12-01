@@ -19,12 +19,12 @@ const TODAY = {
     destructive: {
       mode: 'ask',
       patterns: [],
-      workspaceQuiet: {
-        enabled: true,
-        roots: ['D:\\work\\guardrails'],
-        paths: ['_scratch', 'build'],
-        alwaysAsk: ['.git'],
-      },
+    },
+    quiet: {
+      enabled: true,
+      roots: ['D:\\work\\guardrails'],
+      paths: ['_scratch', 'build'],
+      alwaysAsk: ['.git'],
     },
     secrets: { mode: 'ask', patterns: [] },
   },
@@ -120,6 +120,25 @@ test('schema: quiet moved out of the destructive block is accepted', () => {
   assert.equal(report.ok, true, describeErrors(report.errors));
 });
 
+test('schema: quiet with per-workspace paths is accepted', () => {
+  const report = validatePolicy({
+    version: 2,
+    enabled: true,
+    rules: {
+      destructive: { mode: 'ask' },
+      quiet: {
+        enabled: true,
+        defaults: { paths: ['_scratch'], alwaysAsk: ['.git', '.', '..'] },
+        workspaces: [
+          { root: 'D:\\work\\guardrails', paths: ['_scratch', 'build'] },
+          { root: 'D:\\work\\price', enabled: false },
+        ],
+      },
+    },
+  });
+  assert.equal(report.ok, true, describeErrors(report.errors));
+});
+
 test('schema: known-bad samples are rejected at the offending path', () => {
   const samples = [
     ['unknown top-level key', { extra: true }, 'extra', 'unknown-key'],
@@ -142,8 +161,67 @@ test('schema: known-bad samples are rejected at the offending path', () => {
         version: 2,
         rules: { quiet: { enabled: true }, destructive: { mode: 'ask', workspaceQuiet: { enabled: true } } },
       },
+      'rules.destructive.workspaceQuiet',
+      'quiet-legacy-key',
+    ],
+    [
+      'quiet enabled without a workspace',
+      { version: 2, rules: { quiet: { enabled: true } } },
       'rules.quiet',
-      'quiet-duplicate',
+      'quiet-workspace-shape',
+    ],
+    [
+      'quiet enabled with an empty workspace list',
+      { version: 2, rules: { quiet: { enabled: true, workspaces: [] } } },
+      'rules.quiet',
+      'quiet-workspace-shape',
+    ],
+    [
+      'quiet workspaces and legacy roots together',
+      {
+        version: 2,
+        rules: { quiet: { enabled: true, roots: ['D:\\work\\a'], workspaces: [{ root: 'D:\\work\\b' }] } },
+      },
+      'rules.quiet.workspaces',
+      'quiet-roots-paths-conflict',
+    ],
+    [
+      'quiet workspace root is a drive root',
+      { version: 2, rules: { quiet: { enabled: true, workspaces: [{ root: 'D:\\' }] } } },
+      'rules.quiet.workspaces[0].root',
+      'quiet-workspace-shape',
+    ],
+    [
+      'quiet workspace paths must be one segment',
+      { version: 2, rules: { quiet: { enabled: true, workspaces: [{ root: 'D:\\work\\a', paths: ['_scratch/build'] }] } } },
+      'rules.quiet.workspaces[0].paths[0]',
+      'quiet-workspace-shape',
+    ],
+    [
+      'quiet workspace roots must not repeat',
+      {
+        version: 2,
+        rules: {
+          quiet: {
+            enabled: true,
+            workspaces: [{ root: 'D:\\work\\a' }, { root: 'd:/WORK/a/' }],
+          },
+        },
+      },
+      'rules.quiet.workspaces[1].root',
+      'quiet-workspace-shape',
+    ],
+    [
+      'quiet legacy root must be a drive path',
+      { version: 2, rules: { quiet: { enabled: true, roots: ['~/.dsh'] } } },
+      'rules.quiet.roots[0]',
+      'quiet-workspace-shape',
+    ],
+    [
+      'quiet legacy roots must not be empty',
+      { version: 2, rules: { quiet: { enabled: true, roots: [] } } },
+      'rules.quiet.roots',
+      'quiet-workspace-shape',
     ],
     ['allow under version 1', { version: 1, rules: { destructive: { mode: 'allow' } } }, 'rules.destructive.mode', 'allow-requires-v2'],    ['observe under version 1', { version: 1, rules: { destructive: { mode: 'observe' } } }, 'rules.destructive.mode', 'observe-requires-v2'],
     ['version 3', { version: 3 }, 'version', 'unsupported-version'],

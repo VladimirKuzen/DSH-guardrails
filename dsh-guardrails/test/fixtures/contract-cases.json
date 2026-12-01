@@ -380,13 +380,11 @@
       "enabled": true,
       "rules": {
         "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
-        "destructive": {
-          "mode": "ask",
-          "workspaceQuiet": {
-            "enabled": true,
-            "roots": ["D:\\work\\proj"],
-            "paths": ["_scratch"]
-          }
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "roots": ["D:\\work\\proj"],
+          "paths": ["_scratch"]
         },
         "secrets": { "mode": "ask" }
       }
@@ -402,13 +400,11 @@
       "enabled": true,
       "rules": {
         "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
-        "destructive": {
-          "mode": "ask",
-          "workspaceQuiet": {
-            "enabled": true,
-            "roots": ["D:\\work\\proj"],
-            "paths": ["_scratch"]
-          }
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "roots": ["D:\\work\\proj"],
+          "paths": ["_scratch"]
         },
         "secrets": { "mode": "ask" }
       }
@@ -424,14 +420,12 @@
       "enabled": true,
       "rules": {
         "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
-        "destructive": {
-          "mode": "ask",
-          "workspaceQuiet": {
-            "enabled": true,
-            "roots": ["D:\\work\\proj"],
-            "paths": ["_scratch"],
-            "alwaysAsk": [".git"]
-          }
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "roots": ["D:\\work\\proj"],
+          "paths": ["_scratch"],
+          "alwaysAsk": [".git"]
         },
         "secrets": { "mode": "ask" }
       }
@@ -447,13 +441,11 @@
       "enabled": true,
       "rules": {
         "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
-        "destructive": {
-          "mode": "ask",
-          "workspaceQuiet": {
-            "enabled": true,
-            "roots": ["D:\\work\\proj"],
-            "paths": ["_scratch"]
-          }
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "roots": ["D:\\work\\proj"],
+          "paths": ["_scratch"]
         },
         "secrets": { "mode": "ask" }
       }
@@ -469,13 +461,11 @@
       "enabled": true,
       "rules": {
         "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
-        "destructive": {
-          "mode": "ask",
-          "workspaceQuiet": {
-            "enabled": true,
-            "roots": ["D:\\work\\proj"],
-            "paths": ["_scratch"]
-          }
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "roots": ["D:\\work\\proj"],
+          "paths": ["_scratch"]
         },
         "secrets": { "mode": "ask" }
       }
@@ -491,13 +481,11 @@
       "enabled": true,
       "rules": {
         "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
-        "destructive": {
-          "mode": "ask",
-          "workspaceQuiet": {
-            "enabled": true,
-            "roots": ["D:\\work\\proj"],
-            "paths": ["_scratch"]
-          }
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "roots": ["D:\\work\\proj"],
+          "paths": ["_scratch"]
         },
         "secrets": { "mode": "ask" }
       }
@@ -514,20 +502,18 @@
       "enabled": true,
       "rules": {
         "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
-        "destructive": {
-          "mode": "ask",
-          "workspaceQuiet": {
-            "enabled": true,
-            "roots": ["D:\\work\\proj"],
-            "paths": ["_scratch"]
-          }
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "roots": ["D:\\work\\proj"],
+          "paths": ["_scratch"]
         },
         "secrets": { "mode": "ask" }
       }
     },
     "io": { "type": "file" },
     "expect": { "decision": "allow", "quiet": "workspace", "exitCode": 0 },
-    "note": "the pre-P3 location still works: rules.destructive.workspaceQuiet is moved to rules.quiet before any rule reads it"
+    "note": "the migrated shape still quiets; the pre-1.5.1 key rules.destructive.workspaceQuiet is now rejected by the validator (policy-schema covers that)"
   },
   {
     "id": "v2-quiet-survives-observe-entry",
@@ -819,5 +805,52 @@
     "expect": { "decision": "allow", "exitCode": 0, "mode": "observe" },
     "v2Only": true,
     "note": "development truce: self-protection records the write and lets it through, without a card"
+  },
+  {
+    "id": "quiet-two-targets",
+    "tool": "pwsh",
+    "args": {
+      "command": "Remove-Item -LiteralPath 'D:\\work\\proj\\_scratch\\a.txt','D:\\work\\proj\\_scratch\\b.txt' -Force"
+    },
+    "cwd": "D:\\work\\proj",
+    "policy": {
+      "enabled": true,
+      "rules": {
+        "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "defaults": { "paths": ["_scratch"], "alwaysAsk": [".git"] },
+          "workspaces": [{ "root": "D:\\work\\proj" }]
+        },
+        "secrets": { "mode": "ask" }
+      }
+    },
+    "io": { "type": "file" },
+    "expect": { "decision": "review", "rule": "R2", "exitCode": 2 },
+    "note": "two paths in one statement never count as one file, even though the first exists (Q-1)"
+  },
+  {
+    "id": "quiet-cross-workspace",
+    "tool": "pwsh",
+    "args": {
+      "command": "Remove-Item 'D:\\work\\other\\_scratch\\x.txt' -Force"
+    },
+    "cwd": "D:\\work\\proj",
+    "policy": {
+      "enabled": true,
+      "rules": {
+        "protectDshHome": { "mode": "ask", "roots": ["~/.dsh", "~/.agents"] },
+        "destructive": { "mode": "ask" },
+        "quiet": {
+          "enabled": true,
+          "defaults": { "paths": ["_scratch"], "alwaysAsk": [] },
+          "workspaces": [{ "root": "D:\\work\\proj" }, { "root": "D:\\work\\other" }]
+        },
+        "secrets": { "mode": "ask" }
+      }
+    },
+    "expect": { "decision": "review", "rule": "R2", "exitCode": 2 },
+    "note": "a target outside the session workspace asks even when its own workspace is configured"
   }
 ]

@@ -465,17 +465,17 @@ export function apply(ctx, config = {}) {
     // P1.7 workspace quiet: only turns an ordinary "clean up a temp file" ask
     // into an allow. The decision itself lives in `lib/finalize.js` so the CLI
     // and the contract runner cannot drift from the host.
+    const quietCwd = resolveCwd(exec).cwd;
     const quieted = applyWorkspaceQuiet({
       policy,
       call: exec,
       verdict,
       facts,
-      cwd: resolveCwd(exec).cwd,
+      cwd: quietCwd,
     });
     verdict = quieted.verdict;
     const quietDecision = quieted.decision;
-    if (quietDecision !== null && !quietDecision.quiet
-      && (quietDecision.reason === 'config-invalid' || quietDecision.reason === 'cwd-mismatch')) {
+    if (quietDecision !== null && !quietDecision.quiet && quietDecision.reason === 'config-invalid') {
       // Misconfiguration disables quiet globally; report it once per process.
       if (!quietWarned.has(quietDecision.reason) && usesV2()) {
         quietWarned.add(quietDecision.reason);
@@ -486,6 +486,24 @@ export function apply(ctx, config = {}) {
             ts: new Date().toISOString(),
             tool: exec?.name ?? null,
             reason: quietDecision.reason,
+          });
+        } catch {
+          // A failed audit write must not break the tool chain
+        }
+      }
+    }
+    // An unknown cwd keeps quiet off by design, but it is a configuration
+    // problem worth surfacing: the session lost its workspace, so no quiet
+    // path can ever match. Report it once per process, without a card.
+    if (quietDecision !== null && quietDecision.reason === 'cwd-unknown' && usesV2()) {
+      if (!quietWarned.has('cwd-unknown')) {
+        quietWarned.add('cwd-unknown');
+        try {
+          auditLog().append({
+            id: randomUUID(),
+            event: 'cwd-unknown',
+            ts: new Date().toISOString(),
+            tool: exec?.name ?? null,
           });
         } catch {
           // A failed audit write must not break the tool chain

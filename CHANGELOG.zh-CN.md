@@ -4,6 +4,20 @@
 
 本护栏的显著变更，最新在前。版本号跟随 `dsh-guardrails/package.json`。
 
+## [1.5.3] — 2026-12-01
+
+- 版本 1.5.3。
+
+- 工作区静默改为按工作区配置：`rules.quiet.workspaces` 列出 `{ root, paths?, alwaysAsk?, enabled? }`，
+  `defaults` 给没写的工作区兜底 `paths`/`alwaysAsk`。一次静默要求会话 cwd 已知、落在某个已配置工作区内，
+  **且**目标位于该 cwd 之下——一个工作区里的会话再也静默不了另一个工作区的删除；cwd 未知时静默保持关闭，
+  每进程写一条 `cwd-unknown` 审计。
+- 静默现在会数命令行上写出的每一个路径（`facts.targetCount`）：`Remove-Item a, b` 不再按单目标放行。
+- `rules.destructive.workspaceQuiet` 被拒（`quiet-legacy-key`）；1.5.3 之前的 `roots` 形状仍然生效但已废弃，
+  `doctor` 会告警。新字段与迁移步骤见 `docs/POLICY.zh.md`。
+- 19 个测试文件、448 条断言；在一次性 `DSH_HOME` 里做 1.5.2 → 1.5.3 升级演练（41/41 文件逐字节一致、
+  策略哈希不变、doctor 全绿）。`pnpm pack` 产物 41 个文件（约 84 KB）。
+
 ## [1.5.2] — 2026-11-21
 
 - 版本 1.5.2。`lib/`、`rules.js`、`index.js` 一行没动：这一版加的是工具、文档与发版门槛，不是闸门语义。

@@ -187,6 +187,72 @@ export function commandTarget(command, options = {}) {
   return '';
 }
 
+/**
+ * Path operands named by one flag (`-Path`, `-LiteralPath`): everything up to
+ * the next switch, with a comma list counted item by item. Quoted values may
+ * contain spaces (`"D:\My Documents\x.txt","y.txt"`), so this scans characters
+ * instead of splitting on whitespace.
+ */
+function operandsAfterFlag(rest) {
+  let total = 0;
+  let current = '';
+  let quote = '';
+  const flush = () => {
+    if (current.trim() !== '') total += 1;
+    current = '';
+  };
+  for (const ch of rest) {
+    if (quote !== '') {
+      if (ch === quote) quote = '';
+      else current += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === ',' || /\s/.test(ch)) {
+      flush();
+      continue;
+    }
+    if (ch === '-' && current === '') break; // the next switch ends the list
+    current += ch;
+  }
+  flush();
+  return total;
+}
+
+/**
+ * How many path operands a statement names, when that can be counted.
+ * A statement without a path flag falls back to path-like tokens; when even
+ * that finds nothing the count is undefined, so callers treat it as "not one".
+ * @param {string} statement
+ * @param {{unix?: boolean}} [options]
+ * @returns {number | undefined}
+ */
+export function pathOperandCount(statement, options = {}) {
+  const text = str(statement);
+  if (text === '') return undefined;
+  const pathLike = options.unix === true ? LOOKS_LIKE_ANY : LOOKS_LIKE_WINDOWS;
+
+  const flags = [...text.matchAll(/(?<![\w-])-(?:literal)?path\b/gi)];
+  if (flags.length > 0) {
+    let total = 0;
+    for (const flag of flags) total += operandsAfterFlag(text.slice((flag.index ?? 0) + flag[0].length));
+    return total;
+  }
+
+  let total = 0;
+  for (const match of text.matchAll(QUOTED)) {
+    if (pathLike.test(match[1] ?? match[2] ?? '')) total += 1;
+  }
+  if (total > 0) return total;
+  for (const token of text.split(/\s+/)) {
+    if (pathLike.test(token.replace(/^["']|["']$/g, ''))) total += 1;
+  }
+  return total;
+}
+
 /** Split a shell command into statements we can reason about one at a time. */
 export function splitStatements(command) {
   return str(command)
@@ -300,6 +366,9 @@ export function collectFacts(call, verdict, env = {}, options = {}) {
   const shell = SHELL_TOOLS.has(name);
 
   const action = shell ? worstActionStatement(command) : { statement: '', kind: '' };
+  // The command text proves the operand count even when the stat cannot: two
+  // paths in one `Remove-Item` must never look like one file.
+  const targetCount = shell ? pathOperandCount(action.statement, { unix: name === 'bash' }) : undefined;
   let kind = classify(call, verdict);
   // Reserved for a future rule that gates directory creation itself. Under the
   // current rules a shell `New-Item -ItemType Directory` is only gated when it
@@ -367,6 +436,7 @@ export function collectFacts(call, verdict, env = {}, options = {}) {
     exists,
     isDir,
     count,
+    targetCount,
     recursive,
     lines: lineCount,
     reversible,

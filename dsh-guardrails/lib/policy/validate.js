@@ -103,6 +103,38 @@ function pathProblem(value) {
   return '';
 }
 
+/** Roots for workspace quiet: a drive or UNC path with at least two segments. */
+function quietRootProblem(value) {
+  if (!/^(?:[A-Za-z]:[\\/]|\\\\)/.test(value)) {
+    return 'must be a drive or UNC path (the quiet matcher does not expand ~, %VAR% or $env: for roots)';
+  }
+  if (value.includes('..')) return 'must not contain ".." segments';
+  const segments = value.replace(/\\/g, '/').replace(/\/+$/, '').split('/').filter((part) => part !== '');
+  if (segments.length < 2) return 'must name a directory below the drive root';
+  return '';
+}
+
+/** One path segment below a workspace root: no separators, no wildcards. */
+function quietSegmentProblem(value) {
+  if (value === '.' || value === '..' || value === '**') return 'must not be "." or ".." or "**"';
+  if (/[\\/:*?"<>|]/.test(value)) return 'must be a single path segment (no separators or wildcards)';
+  return '';
+}
+
+/**
+ * `alwaysAsk` is compared against path segments literally, so "." and ".." there
+ * are harmless no-ops and were accepted by older samples; only separators would
+ * silently never match, so those are rejected.
+ */
+function quietAlwaysAskProblem(value) {
+  if (/[\\/:]/.test(value)) return 'must be a single path segment (no separators)';
+  return '';
+}
+
+const quietEntryProblem = (kind, value) => (kind === 'alwaysAsk' ? quietAlwaysAskProblem(value) : quietSegmentProblem(value));
+
+const quietRootKey = (value) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
 /**
  * Validate a parsed policy file (before merging with DEFAULTS).
  * @param {unknown} policy
@@ -151,12 +183,106 @@ export function validatePolicy(policy) {
     }
   }
 
-  if (rules.quiet !== undefined && rules.destructive?.workspaceQuiet !== undefined) {
+  if (rules.destructive?.workspaceQuiet !== undefined) {
     errors.push({
-      path: 'rules.quiet',
-      code: 'quiet-duplicate',
-      message: 'workspaceQuiet moved to rules.quiet; keep one of them, not both — two copies would drift and the reader only sees rules.quiet',
+      path: 'rules.destructive.workspaceQuiet',
+      code: 'quiet-legacy-key',
+      message: 'this key was replaced by rules.quiet in 1.5.1 and is rejected here so the two locations cannot drift; '
+        + 'move the block under "rules.quiet" (roots/paths keep their meaning, or switch to "workspaces") and re-run tools/doctor.mjs',
     });
+  }
+
+  const quiet = rules.quiet;
+  if (quiet !== null && typeof quiet === 'object' && !Array.isArray(quiet)) {
+    const legacyRoots = quiet.roots;
+    const workspaces = quiet.workspaces;
+    if (Array.isArray(legacyRoots) && Array.isArray(workspaces)) {
+      errors.push({
+        path: 'rules.quiet.workspaces',
+        code: 'quiet-roots-paths-conflict',
+        message: 'keep "workspaces", or the legacy "roots"/"paths" pair, but not both; move each legacy root into a workspaces entry and delete roots/paths',
+      });
+    }
+    if (quiet.enabled === true && !Array.isArray(legacyRoots)) {
+      const named = Array.isArray(workspaces) ? workspaces.length : 0;
+      if (named === 0) {
+        errors.push({
+          path: 'rules.quiet',
+          code: 'quiet-workspace-shape',
+          message: 'quiet is enabled but names no workspace; add "workspaces": [{ "root": "D:\\\\work\\\\project" }] or set "enabled": false',
+        });
+      }
+    }
+    if (Array.isArray(legacyRoots)) {
+      if (quiet.enabled === true && legacyRoots.length === 0) {
+        errors.push({
+          path: 'rules.quiet.roots',
+          code: 'quiet-workspace-shape',
+          message: 'an empty "roots" list would turn quiet off at read time; remove it and set "enabled": false instead',
+        });
+      }
+      for (const [index, root] of legacyRoots.entries()) {
+        const problem = typeof root === 'string' ? quietRootProblem(root) : '';
+        if (problem !== '') {
+          errors.push({ path: at('rules.quiet.roots', index), code: 'quiet-workspace-shape', message: `${root}: ${problem}` });
+        }
+      }
+      for (const key of ['paths', 'alwaysAsk']) {
+        for (const [index, segment] of (Array.isArray(quiet[key]) ? quiet[key] : []).entries()) {
+          const problem = typeof segment === 'string' ? quietEntryProblem(key, segment) : '';
+          if (problem !== '') {
+            errors.push({ path: at(`rules.quiet.${key}`, index), code: 'quiet-workspace-shape', message: `${segment}: ${problem}` });
+          }
+        }
+      }
+    }
+    if (Array.isArray(quiet.defaults?.paths)) {
+      for (const [index, segment] of quiet.defaults.paths.entries()) {
+        const problem = typeof segment === 'string' ? quietEntryProblem('paths', segment) : '';
+        if (problem !== '') {
+          errors.push({ path: at('rules.quiet.defaults.paths', index), code: 'quiet-workspace-shape', message: `${segment}: ${problem}` });
+        }
+      }
+    }
+    if (Array.isArray(quiet.defaults?.alwaysAsk)) {
+      for (const [index, segment] of quiet.defaults.alwaysAsk.entries()) {
+        const problem = typeof segment === 'string' ? quietEntryProblem('alwaysAsk', segment) : '';
+        if (problem !== '') {
+          errors.push({ path: at('rules.quiet.defaults.alwaysAsk', index), code: 'quiet-workspace-shape', message: `${segment}: ${problem}` });
+        }
+      }
+    }
+    if (Array.isArray(workspaces)) {
+      const seen = new Set();
+      for (const [index, workspace] of workspaces.entries()) {
+        if (workspace === null || typeof workspace !== 'object' || Array.isArray(workspace)) continue;
+        const base = at('rules.quiet.workspaces', index);
+        const root = workspace.root;
+        const problem = typeof root === 'string' ? quietRootProblem(root) : '';
+        if (problem !== '') {
+          errors.push({ path: `${base}.root`, code: 'quiet-workspace-shape', message: `${root}: ${problem}` });
+        } else {
+          const key = quietRootKey(root);
+          if (seen.has(key)) {
+            errors.push({ path: `${base}.root`, code: 'quiet-workspace-shape', message: `"${root}" repeats an earlier workspace root` });
+          }
+          seen.add(key);
+        }
+        for (const name of ['paths', 'alwaysAsk']) {
+          if (!Array.isArray(workspace[name])) continue;
+          for (const [segmentIndex, segment] of workspace[name].entries()) {
+            const segmentProblem = typeof segment === 'string' ? quietEntryProblem(name, segment) : '';
+            if (segmentProblem !== '') {
+              errors.push({
+                path: `${base}.${name}[${segmentIndex}]`,
+                code: 'quiet-workspace-shape',
+                message: `${segment}: ${segmentProblem}`,
+              });
+            }
+          }
+        }
+      }
+    }
   }
 
   const entryIds = new Set();

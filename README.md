@@ -11,7 +11,7 @@ and leaves a local audit trail of what was gated.
 - **Auditable**: every gated call writes one JSONL line; secrets are never written in clear text.
 - **Windows-only**, 1.x. Path semantics assume Windows (`~`, `%VAR%`, `$env:VAR`, backslashes).
 
-**Status**: v1.5.2. The critical tier and the audit v2 stream were verified live on Windows 11
+**Status**: v1.5.3. The critical tier and the audit v2 stream were verified live on Windows 11
 (2026-11-15): denied calls return no card and never execute, an approved call produces the full
 `requested → delivered → outcome → executed` chain with a payload, and `--verify` validates the hash chain.
 Since then the ranked engine (`version: 2`), custom `entries`, `observe`, the two-stage dry run, workspace
@@ -191,9 +191,8 @@ validating, or when the audit chain was broken.
     "secrets":        { "mode": "ask", "patterns": [] },
     "selfProtect":    { "mode": "ask", "paths": [] },
     "quiet":          { "enabled": false,
-                        "roots": ["D:\\work\\guardrails"],
-                        "paths": ["_scratch", "build", "dist"],
-                        "alwaysAsk": [".git", ".", ".."] }
+                        "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."] },
+                        "workspaces": [{ "root": "D:\\work\\guardrails" }] }
   },
   "entries": [
     { "id": "no-force-push", "tool": ["pwsh", "bash"], "mode": "deny",
@@ -211,13 +210,15 @@ A corrupt policy file is ignored in favour of the last good copy — the gate ne
 bad edit — and one `config-invalid` record says which field was wrong. `audit.format: "v1"` falls back to
 the old single-file log.
 
-`rules.quiet` (off by default) turns the routine cleanup of one temp file into a silent allow: the shell
-call has exactly one statement and one target, no `-Recurse`, no wildcard, and an absolute path under one
-of `roots` and under one of `paths`. `-Force` is allowed when those hold. Anything else still asks; R1,
-R3 and the critical tier are untouched. If a session cwd is known and lies outside `roots`, quiet
-disables itself and writes one `config-invalid` record; when no cwd is known, `entries` that use
-`cwdUnder` do not match and one `config-invalid` record says so. The old location
-(`rules.destructive.workspaceQuiet`) still works and is migrated on load, but keeping both is rejected.
+`rules.quiet` (off by default) lists the workspaces where the routine cleanup of one temp file may skip
+the card: the shell call has exactly one statement and one named target, no `-Recurse`, no wildcard, and
+the target sits below the session cwd, inside a configured workspace, under one of that workspace's
+`paths`. `-Force` is allowed when those hold. Anything else still asks; R1, R3 and the critical tier are
+untouched, and a session in one workspace can never quiet a delete in another. An unknown cwd keeps quiet
+off and writes one `cwd-unknown` record, so the question is answerable from the audit. The pre-1.5.3
+shape (`roots` plus shared `paths`) still decides but is deprecated — `doctor` warns — and
+`rules.destructive.workspaceQuiet` is rejected outright (`quiet-legacy-key`).
+See [docs/POLICY.md](dsh-guardrails/docs/POLICY.md) for the per-workspace fields.
 
 `entries` are the place for your own rules; `mode: "allow"` there is a declaration that shows up in the
 audit, not an exemption. See [docs/POLICY.md](dsh-guardrails/docs/POLICY.md) for the three-step way to

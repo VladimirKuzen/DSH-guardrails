@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { collectFacts, commandTarget, clipPath, displayPath } from '../lib/facts.js';
+import { collectFacts, commandTarget, clipPath, displayPath, pathOperandCount } from '../lib/facts.js';
 
 const env = {
   USERPROFILE: 'C:\\Users\\Tester',
@@ -313,4 +313,40 @@ test('displayPath and clipPath keep the value readable', () => {
   const clipped = clipPath(long);
   assert.ok(clipped.length <= 72);
   assert.ok(clipped.includes('…'));
+});
+
+// --- pathOperandCount: the command text proves how many paths it names ---------
+
+test('pathOperandCount: a quoted comma list counts every element', () => {
+  const text = 'Remove-Item -LiteralPath "D:\\My Documents\\a b\\q1.tmp","D:\\My Documents\\a b\\q2.tmp" -Force';
+  assert.equal(pathOperandCount(text), 2);
+});
+
+test('pathOperandCount: one quoted path with spaces counts once', () => {
+  assert.equal(pathOperandCount('Remove-Item -LiteralPath "D:\\My Documents\\a b\\q1.tmp" -Force'), 1);
+});
+
+test('pathOperandCount: positional quoted paths count without a flag', () => {
+  assert.equal(pathOperandCount("Remove-Item 'C:\\work\\a.txt' -Force"), 1);
+});
+
+test('pathOperandCount: the next switch ends the operand list', () => {
+  assert.equal(pathOperandCount("Move-Item -LiteralPath 'C:\\work\\a.txt' -Destination 'C:\\work\\dist'"), 1);
+});
+
+test('pathOperandCount: a bare comma list counts every element', () => {
+  assert.equal(pathOperandCount('Remove-Item -Path a.txt,b.txt'), 2);
+});
+
+test('pathOperandCount: no path-like operand stays unknown', () => {
+  assert.equal(pathOperandCount('Stop-Process -Name notepad'), 0);
+});
+
+test('facts: two named targets are reported even when the first exists', () => {
+  const facts = factsOf({
+    name: 'pwsh',
+    arguments: { command: 'Remove-Item -LiteralPath "C:\\work\\a.txt","C:\\work\\missing.txt" -Force' },
+  });
+  assert.equal(facts.targetCount, 2);
+  assert.equal(facts.count, 1);
 });

@@ -40,7 +40,7 @@ one re-read at runtime.
     "destructive": { "mode": "ask", "patterns": [], "dryRun": { "enabled": false, "minChars": 400, "minStatements": 3, "dynamicTarget": true } },
     "secrets": { "mode": "ask", "patterns": [] },
     "selfProtect": { "mode": "ask", "paths": [] },
-    "quiet": { "enabled": false, "roots": [], "paths": ["_scratch"], "alwaysAsk": [".git", ".", ".."] }
+    "quiet": { "enabled": false, "defaults": { "paths": ["_scratch"], "alwaysAsk": [".git", ".", ".."] }, "workspaces": [] }
   }
 }
 ```
@@ -70,17 +70,51 @@ policy can downgrade past "ask".
 There is no per-command exemption list. What exists, from most to least
 surgical:
 
-1. **Let workspace quiet decide.** `rules.quiet.enabled: true` with `roots` set
-   to your workspace lets one routine delete inside it (single statement, one
-   resolved file, not the quiet directory itself, not `.git`) proceed without a
-   card, and records `allowed` with `quiet: "workspace"`. Everything else still
-   asks.
+1. **Let workspace quiet decide.** `rules.quiet` lists the workspaces where a
+   routine delete may proceed without a card (single statement, one named file,
+   not recursive, no wildcard, not the quiet directory itself, not `.git`). The
+   session cwd must be known and sit inside a configured workspace, and the
+   target must sit below that cwd — a session in one workspace can never quiet a
+   delete in another. The call is recorded as `allowed` with `quiet: "workspace"`;
+   everything else still asks.
 2. **Raise the dry-run threshold** or turn it off — see below. This changes how
    often a card is deferred, not what is allowed.
 3. **Lower one band's mode.** `observe` records instead of asking; `allow`
    allows outright (v2 only). Do this band by band, not `enabled: false`.
 4. **Narrow what a band sees** — `protectDshHome.roots`, `selfProtect.paths`,
-   `quiet.paths`.
+   a workspace's own `paths`.
+
+### Workspace quiet
+
+```json
+"quiet": {
+  "enabled": true,
+  "defaults": { "paths": ["_scratch", "build", "dist"], "alwaysAsk": [".git", ".", ".."] },
+  "workspaces": [
+    { "root": "D:\\work\\guardrails" },
+    { "root": "D:\\work\\site", "paths": ["tmp"] },
+    { "root": "D:\\work\\archive", "enabled": false }
+  ]
+}
+```
+
+- `root` is a drive or UNC path with at least two segments; `~`, `%VAR%` and
+  `$env:` are **not** expanded here, because the quiet decision must not depend
+  on a variable that could change between the card and the call.
+- `paths` are single directory names directly under the workspace root; any file
+  nested below one of them is still quiet. A file directly in the workspace root
+  is never quiet — move it into a listed directory or keep the card.
+- `defaults` supplies `paths` and `alwaysAsk` for a workspace that omits them.
+  A workspace's own lists **replace** the defaults, they do not merge.
+- `enabled: false` cuts quiet for that workspace only; the global `enabled` is
+  still the master switch.
+- An unknown cwd (no session cwd and no `workdir`) keeps quiet off and writes one
+  `cwd-unknown` audit record per process, so "why did this ask?" is answerable.
+- The pre-1.5.3 shape (`roots` plus shared `paths`) still decides, but it is
+  deprecated: `tools/doctor.mjs` warns, and the next release drops it. Translate
+  it to `workspaces` at your convenience.
+- `rules.destructive.workspaceQuiet` is **rejected** (`quiet-legacy-key`); move
+  the block under `rules.quiet` and re-run the validator.
 
 If you lower a band to `observe` or `allow` and something in it was load
 bearing, put a `deny` entry back over the dangerous subset. That is the
@@ -178,7 +212,10 @@ The first answers "is this file valid" (exit 0 valid, 1 not). The second answers
 | `allow` with `version: 1` | Whole file rejected (`allow-requires-v2`); last good policy keeps running |
 | `observe` with `version: 1` | Same (`observe-requires-v2`) |
 | `entries` with `version: 1` | Same (`entries-require-v2`) |
-| Both `rules.quiet` and `rules.destructive.workspaceQuiet` | Rejected (`quiet-duplicate`) |
+| `rules.destructive.workspaceQuiet` present | Rejected (`quiet-legacy-key`); move it to `rules.quiet` |
+| `workspaces` and `roots` both present | Rejected (`quiet-roots-paths-conflict`) |
+| `quiet.enabled: true` without a workspace | Rejected (`quiet-workspace-shape`) |
+| A quiet path with a separator (`a\\b`) | Rejected (`quiet-workspace-shape`); `paths` holds single segments |
 | `selfProtect.mode: "off"` | Rejected (`self-protect-not-disableable`) |
 | `critical.mode: "observe"` | Rejected (`critical-mode-invalid`) |
 | A regex without `^` | Rejected (`command-matches-unanchored`) |
@@ -190,3 +227,10 @@ The first answers "is this file valid" (exit 0 valid, 1 not). The second answers
 here is a sandbox: a process outside the host, or a command that is obfuscated
 past the parser, is out of scope. `docs/DSH-API.md` lists what the plugin
 depends on and what happens if the host changes it.
+
+The deprecated `roots` shape is the exception to "a quiet directory stays
+narrow": its `paths` are checked against the first segment below `roots`, so a
+`paths` entry that names a workspace directory quiets everything below that
+workspace. The deprecated shape also compares cwd with `roots` only, not with
+the target's workspace — the `workspaces` shape closes both gaps. If quiet
+matters to you, migrate.

@@ -4,6 +4,24 @@
 
 Notable changes to the guardrail, newest first. Versions follow `dsh-guardrails/package.json`.
 
+## [1.5.3] — 2026-12-01
+
+- Version 1.5.3.
+
+- Workspace quiet is now per workspace: `rules.quiet.workspaces` lists `{ root, paths?, alwaysAsk?,
+  enabled? }`, and `defaults` supplies `paths`/`alwaysAsk` for a workspace that omits them. A quiet hit
+  requires a known session cwd inside a configured workspace **and** a target below that cwd, so a
+  session in one workspace can no longer quiet a delete in another; an unknown cwd keeps quiet off and
+  writes one `cwd-unknown` audit record per process.
+- Quiet now counts every path named on the command line (`facts.targetCount`): `Remove-Item a, b` no
+  longer passes as a single delete.
+- `rules.destructive.workspaceQuiet` is rejected (`quiet-legacy-key`); the pre-1.5.3 `roots` shape still
+  decides but is deprecated and `doctor` warns about it. `docs/POLICY.md` documents the new fields and
+  the migration.
+- 448 assertions across 19 test files; a 1.5.2 → 1.5.3 upgrade drill in a throwaway `DSH_HOME` (41/41
+  files byte-identical, policy hash unchanged, doctor green). `pnpm pack` carries 41 entries (about
+  84 KB).
+
 ## [1.5.2] — 2026-11-21
 
 - Version 1.5.2. Nothing under `lib/`, `rules.js` or `index.js` changed: this release adds tooling,

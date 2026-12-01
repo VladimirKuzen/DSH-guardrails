@@ -268,12 +268,12 @@ test('workspace quiet allows a temp delete and logs an allowed event', async () 
     auditDir: join(dir, 'audit'),
     rules: {
       destructive: { mode: 'ask' },
-      quiet: { enabled: true, roots: [work], paths: ['_scratch'], alwaysAsk: ['.git'] },
+      quiet: { enabled: true, defaults: { paths: ['_scratch'], alwaysAsk: ['.git'] }, workspaces: [{ root: work }] },
     },
   });
   const ctx = fakeCtx();
 
-  const decision = await ctx.pre(call('pwsh', { command: `Remove-Item '${victim}' -Force` }, 'q1'), next);
+  const decision = await ctx.pre(callWithWorkspace('q1', work, 'pwsh', { command: `Remove-Item '${victim}' -Force` }, 'q1'), next);
   assert.deepEqual(decision, { kind: 'allow' });
 
   const record = auditLines().find((r) => r.callId === 'q1');
@@ -285,16 +285,14 @@ test('workspace quiet allows a temp delete and logs an allowed event', async () 
 
 test('workspace quiet still asks for a recursive delete', async () => {
   const work = join(dir, 'work');
-  // Deliberately the pre-P3 location: a config written before rules.quiet existed
-  // must keep behaving the same after the move.
+  // The migrated shape: rules.quiet is where the setting lives since 1.5.1 and the
+  // validator now rejects the pre-P3 key outright.
   writePolicy({
     enabled: true,
     auditDir: join(dir, 'audit'),
     rules: {
-      destructive: {
-        mode: 'ask',
-        workspaceQuiet: { enabled: true, roots: [work], paths: ['_scratch'], alwaysAsk: ['.git'] },
-      },
+      destructive: { mode: 'ask' },
+      quiet: { enabled: true, defaults: { paths: ['_scratch'], alwaysAsk: ['.git'] }, workspaces: [{ root: work }] },
     },
   });
   const ctx = fakeCtx();
@@ -315,7 +313,7 @@ test('an observe entry does not turn workspace quiet back into a card', async ()
     auditDir: join(dir, 'audit'),
     rules: {
       destructive: { mode: 'ask' },
-      quiet: { enabled: true, roots: [work], paths: ['_scratch'], alwaysAsk: ['.git'] },
+      quiet: { enabled: true, defaults: { paths: ['_scratch'], alwaysAsk: ['.git'] }, workspaces: [{ root: work }] },
     },
     entries: [
       { id: 'watch-scratch', tool: ['pwsh'], mode: 'observe', when: { commandMatches: '^Remove-Item' } },
@@ -323,7 +321,7 @@ test('an observe entry does not turn workspace quiet back into a card', async ()
   });
   const ctx = fakeCtx();
 
-  const decision = await ctx.pre(call('pwsh', { command: `Remove-Item '${victim}' -Force` }, 'q3'), next);
+  const decision = await ctx.pre(callWithWorkspace('q3', work, 'pwsh', { command: `Remove-Item '${victim}' -Force` }, 'q3'), next);
   assert.deepEqual(decision, { kind: 'allow' });
 
   // The watcher still shows up in the record: quiet fills the space, it does not
@@ -332,6 +330,34 @@ test('an observe entry does not turn workspace quiet back into a card', async ()
   assert.equal(record.event, 'allowed');
   assert.equal(record.quiet, 'workspace');
   assert.ok(record.reasons.some((reason) => reason.entryId === 'watch-scratch'), JSON.stringify(record.reasons));
+});
+
+test('a quiet hit with an unknown cwd asks and reports cwd-unknown once', async () => {
+  const work = join(dir, 'work');
+  const scratch = join(work, '_scratch');
+  mkdirSync(scratch, { recursive: true });
+  const victim = join(scratch, 'no-cwd.txt');
+  writeFileSync(victim, 'x', 'utf8');
+  writePolicy({
+    version: 2,
+    enabled: true,
+    auditDir: join(dir, 'audit'),
+    rules: {
+      destructive: { mode: 'ask' },
+      quiet: { enabled: true, defaults: { paths: ['_scratch'] }, workspaces: [{ root: work }] },
+    },
+  });
+  const ctx = fakeCtx();
+
+  // No session and no workdir: quiet cannot prove the target is inside the
+  // session's workspace, so the card stays.
+  const decision = await ctx.pre(call('pwsh', { command: `Remove-Item '${victim}' -Force` }, 'q4'), next);
+  assert.equal(decision.kind, 'ask');
+  assert.equal(auditLines().filter((r) => r.event === 'cwd-unknown').length, 1);
+
+  // The diagnostic is reported once per process, not once per call.
+  await ctx.pre(call('pwsh', { command: `Remove-Item '${victim}' -Force` }, 'q5'), next);
+  assert.equal(auditLines().filter((r) => r.event === 'cwd-unknown').length, 1);
 });
 
 test('audit.format "v1" keeps the old single-file format', async () => {

@@ -140,9 +140,11 @@ To stop asking about a class of commands, lower a whole block's `mode` and keep 
 - `"mode": "observe"` (`version: 2`) lets every hit through and writes an `observed` record — the rehearsal
   mode, for finding out how often a rule would fire before trusting it.
 - `"mode": "allow"` (`version: 2`) lets the block through and writes an `allowed` record.
-- Or enable `rules.quiet` (P1.7; the old `rules.destructive.workspaceQuiet` still works): in-workspace deletes stop asking, temp-directory and
-  recursive deletes still do. An `observe` entry matching the same call does not switch quiet back off — it is recorded in `reasons`, not
-  treated as a veto.
+- Or enable `rules.quiet` (P1.7, reshaped in 1.5.3): one routine delete or move inside a configured
+  workspace, below the session cwd, stops asking; temp-directory, recursive, multi-target and
+  cross-workspace deletes still do. An `observe` entry matching the same call does not switch quiet back
+  off — it is recorded in `reasons`, not treated as a veto. The pre-1.5.3 `roots` shape still decides but
+  is deprecated, and `rules.destructive.workspaceQuiet` is rejected (`quiet-legacy-key`).
 - Then add `entries` with `mode: "deny"` for the commands that must stay refused (rank 3 still wins inside
   the block that was relaxed).
 

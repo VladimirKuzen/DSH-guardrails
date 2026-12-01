@@ -224,6 +224,7 @@ export function run(argv, {
         ...(verdict.quiet === undefined ? {} : { quiet: verdict.quiet }),
       },
       reasons: verdict?.reasons ?? null,
+      ...(quieted.decision === null ? {} : { quietReason: quieted.decision.reason }),
       policyVersion: verdict?.policyVersion ?? (loaded.policy.version === 2 ? 2 : 1),
       facts,
       cwd,
