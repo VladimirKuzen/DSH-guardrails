@@ -29,3 +29,4 @@ node_modules/
 .idea/
 Thumbs.db
 Desktop.ini
+/design/npm-publish-auth.md
