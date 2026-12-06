@@ -149,7 +149,8 @@ whitelist-inversion pattern in `examples/policy/relax-with-guard.json`.
 - A card answered before the delay produces no notification at all.
 - `webhook` must be `https:`; the body is `text/plain` and times out after 5 s.
 - A backend failure never reaches the gate: a missing sound device, an offline
-  webhook or a failed spawn is only a log line.
+  webhook or a failed spawn is only a log line. Each attempt is also appended to
+  `~/.dsh/guardrails/notify.log` (64 KB cap) so a silent failure leaves a trace.
 - A Windows toast is not part of this release: an unpackaged process gets
   `0x80073D54` from the toast API, so it needs a Start Menu shortcut first.
 

@@ -10,6 +10,7 @@
  */
 
 import { spawn as nodeSpawn } from 'node:child_process';
+import { appendFileSync, statSync, writeFileSync } from 'node:fs';
 
 /** Line 1 of every notification; the sender is the plugin, not the session. */
 export const NOTIFY_TITLE = 'DSH';
@@ -20,8 +21,19 @@ export const NOTIFY_BODY = 'guardrails intercepted an operation; approve it in D
 export const DEFAULT_DELAY_SECONDS = 15;
 export const MAX_DELAY_SECONDS = 3600;
 
-/** A short system sound needs no package identity, unlike a Windows toast. */
-const SOUND_COMMAND = '[System.Media.SystemSounds]::Exclamation.Play()';
+/** Logs beyond this size are restarted, so a long-lived session cannot grow one forever. */
+const MAX_LOG_BYTES = 64 * 1024;
+
+/**
+ * A short system sound needs no package identity, unlike a Windows toast.
+ *
+ * `Start-Sleep` is part of the trick: `Play()` returns as soon as playback is
+ * queued, and a process that exits at once can take the queued sound with it.
+ *
+ * The process must NOT be spawned detached: a detached PowerShell with no
+ * console was measured to exit after ~100 ms, before `Start-Sleep` runs.
+ */
+export const SOUND_COMMAND = '[System.Media.SystemSounds]::Exclamation.Play(); Start-Sleep -Milliseconds 900';
 
 /** The whole payload, in the order a person reads it. */
 export function notificationText() {
@@ -53,6 +65,7 @@ export function notificationSettings(config) {
  * @param {object} [deps]
  * @param {() => unknown} [deps.readConfig] re-read per event, so a hot policy edit applies
  * @param {{warn?: (message: string) => void}} [deps.logger]
+ * @param {string} [deps.logPath] append-only diagnostics file (empty disables it)
  * @param {Function} [deps.spawn]
  * @param {Function} [deps.fetchImpl]
  * @param {string} [deps.platform]
@@ -61,6 +74,7 @@ export function notificationSettings(config) {
 export function createNotifier({
   readConfig,
   logger,
+  logPath = '',
   spawn = nodeSpawn,
   fetchImpl = globalThis.fetch,
   platform = process.platform,
@@ -75,19 +89,40 @@ export function createNotifier({
     }
   };
 
+  // Notifications can fail silently by nature (no audio device, blocked child),
+  // so the feature keeps its own small trace next to the audit log.
+  const record = (line) => {
+    if (typeof logPath !== 'string' || logPath === '') return;
+    try {
+      try {
+        if (statSync(logPath).size > MAX_LOG_BYTES) writeFileSync(logPath, '');
+      } catch {
+        // Missing file: the append below creates it
+      }
+      appendFileSync(logPath, `${new Date().toISOString()} ${line}\n`);
+    } catch {
+      // Diagnostics must never break the caller
+    }
+  };
+
   const playSound = () => {
     if (platform !== 'win32') return;
     try {
       const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SOUND_COMMAND], {
         windowsHide: true,
         stdio: 'ignore',
-        detached: true,
       });
+      record(`sound spawned pid=${child?.pid ?? '?'}`);
       if (typeof child?.on === 'function') {
-        child.on('error', (error) => warn(`sound failed: ${error?.message ?? error}`));
+        child.on('error', (error) => {
+          record(`sound failed: ${error?.message ?? error}`);
+          warn(`sound failed: ${error?.message ?? error}`);
+        });
+        child.on('exit', (code, signal) => record(`sound exit code=${code ?? 'null'} signal=${signal ?? 'null'}`));
       }
       if (typeof child?.unref === 'function') child.unref();
     } catch (error) {
+      record(`sound failed: ${error?.message ?? error}`);
       warn(`sound failed: ${error?.message ?? error}`);
     }
   };
@@ -105,14 +140,19 @@ export function createNotifier({
         signal: typeof AbortSignal === 'undefined' ? undefined : AbortSignal.timeout(5_000),
       });
       if (typeof request?.catch === 'function') {
-        request.catch((error) => warn(`webhook failed: ${error?.message ?? error}`));
+        request.catch((error) => {
+          record(`webhook failed: ${error?.message ?? error}`);
+          warn(`webhook failed: ${error?.message ?? error}`);
+        });
       }
     } catch (error) {
+      record(`webhook failed: ${error?.message ?? error}`);
       warn(`webhook failed: ${error?.message ?? error}`);
     }
   };
 
   const fire = (settings) => {
+    record(`fired sound=${settings.sound} webhook=${settings.webhook !== ''}`);
     if (settings.sound) playSound();
     if (settings.webhook !== '') post(settings.webhook);
   };
@@ -128,6 +168,7 @@ export function createNotifier({
       if (settings === null) return false;
       if (typeof requestId !== 'string' || requestId === '') return false;
       if (waiting.has(requestId)) return true;
+      record(`scheduled request=${requestId} delay=${settings.delaySeconds} sound=${settings.sound}`);
       if (settings.delaySeconds === 0) {
         // Remember the id so a second `asked` for the same request stays silent.
         waiting.set(requestId, null);
@@ -153,6 +194,7 @@ export function createNotifier({
       if (!waiting.has(requestId)) return false;
       if (handle !== null) timer.clear(handle);
       waiting.delete(requestId);
+      record(`cancelled request=${requestId}`);
       return true;
     },
 

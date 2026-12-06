@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import {
   NOTIFY_BODY,
   NOTIFY_TITLE,
+  SOUND_COMMAND,
   createNotifier,
   notificationSettings,
   notificationText,
@@ -39,11 +43,18 @@ function fakeTimer() {
 /** A spawn that records its arguments and never starts a process. */
 function fakeSpawn() {
   const calls = [];
-  const spawn = (command, args) => {
-    calls.push([command, args]);
+  const spawn = (command, args, options) => {
+    calls.push([command, args, options]);
     return { unref() {}, on() {} };
   };
   return { spawn, calls };
+}
+
+/** A unique diagnostics file per test; the module appends to it. */
+function logFile(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-notify-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, 'notify.log');
 }
 
 function logger() {
@@ -51,7 +62,7 @@ function logger() {
   return { warnings, warn: (message) => warnings.push(message) };
 }
 
-const soundCommand = '[System.Media.SystemSounds]::Exclamation.Play()';
+const soundCommand = SOUND_COMMAND;
 
 test('does nothing when notifications are not enabled', () => {
   const { spawn, calls } = fakeSpawn();
@@ -74,6 +85,26 @@ test('a zero delay notifies immediately', () => {
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'powershell.exe');
   assert.equal(calls[0][1].includes(soundCommand), true);
+  // Detached PowerShell without a console exits before `Start-Sleep` runs.
+  assert.notEqual(calls[0][2]?.detached, true);
+});
+
+test('the diagnostics file records what happened', (t) => {
+  const path = logFile(t);
+  const { spawn } = fakeSpawn();
+  const { timer } = fakeTimer();
+  const notifier = createNotifier({
+    readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true }),
+    spawn,
+    timer,
+    logPath: path,
+  });
+  notifier.schedule('approval-7');
+  notifier.cancel('approval-7');
+  const text = readFileSync(path, 'utf8');
+  assert.match(text, /scheduled request=approval-7 delay=0 sound=true/);
+  assert.match(text, /fired sound=true webhook=false/);
+  assert.match(text, /cancelled request=approval-7/);
 });
 
 test('one request is never notified twice', () => {

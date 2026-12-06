@@ -8,8 +8,8 @@
 
 - 新增 `rules.notify`（默认关闭）：审批卡等过 `delaySeconds`（默认 15 秒）仍无人回答时，播一声提示音；
   配了 `webhook` 再向它 POST 一行通用文本。内容只报插件名，命令原文、路径与密钥不会离开 DSH；
-  在延迟内回答的卡不会提醒。配置错误报 `notify-shape`，字段说明见 `docs/POLICY.zh.md`。
-  20 个测试文件 481 断言。
+  在延迟内回答的卡不会提醒。配置错误报 `notify-shape`，每次尝试写入 `guardrails/notify.log`（上限 64 KB），
+  便于排查"没有声音"这类静默失败；字段说明见 `docs/POLICY.zh.md`。20 个测试文件 482 断言。
 
 ## [1.5.3] — 2026-12-01
 

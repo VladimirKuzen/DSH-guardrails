@@ -285,6 +285,7 @@ export function apply(ctx, config = {}) {
   const notifier = createNotifier({
     readConfig: () => loadPolicy().rules?.notify,
     logger: ctx.logger,
+    logPath: join(dshHome(), 'guardrails', 'notify.log'),
   });
 
   /** True when the event stream is the configured audit format. */
