@@ -128,6 +128,20 @@
             }
           }
         },
+        "notify": {
+          "description": "Send a system notification when an approval card is delivered and left waiting. The payload names the plugin; card details stay in DSH.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "delaySeconds": {
+              "description": "Seconds to wait for an answer before notifying; 0 notifies immediately.",
+              "type": "integer"
+            },
+            "sound": { "type": "boolean" },
+            "webhook": { "type": "string", "minLength": 1 }
+          }
+        },
         "selfProtect": {
           "type": "object",
           "additionalProperties": false,

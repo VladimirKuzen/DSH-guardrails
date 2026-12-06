@@ -4,6 +4,14 @@
 
 Notable changes to the guardrail, newest first. Versions follow `dsh-guardrails/package.json`.
 
+## [Unreleased]
+
+- Added `rules.notify` (off by default): when an approval card is still waiting after `delaySeconds`
+  (15 by default), a short system sound plays and, if `webhook` is set, one generic line is POSTed to
+  it. The payload names the plugin only, so command text, paths and secrets never leave DSH; an answer
+  that arrives inside the delay cancels the reminder. Config errors are reported as `notify-shape`.
+  `docs/POLICY.md` documents the fields. 481 assertions across 20 test files.
+
 ## [1.5.3] — 2026-12-01
 
 - Version 1.5.3.

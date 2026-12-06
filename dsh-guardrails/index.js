@@ -41,6 +41,7 @@ import { applyWorkspaceQuiet, factRoots } from './lib/finalize.js';
 import { dryRunMessage, dryRunRequirement, fingerprint } from './lib/dry-run.js';
 import { collectFacts } from './lib/facts.js';
 import { describe } from './lib/describe.js';
+import { createNotifier } from './lib/notify.js';
 import { AuditLog, escapeControl, truncateCodePoints } from './lib/audit/v2.js';
 
 export const name = 'guardrails';
@@ -278,6 +279,13 @@ export function apply(ctx, config = {}) {
       .replace(/^~(?=$|[\\/])/, homedir())
       .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_, key) => process.env[key] ?? '');
   };
+
+  // N-1: a card left waiting gets one quiet reminder after `delaySeconds`.
+  // The payload names only the plugin, so nothing from the command leaves DSH.
+  const notifier = createNotifier({
+    readConfig: () => loadPolicy().rules?.notify,
+    logger: ctx.logger,
+  });
 
   /** True when the event stream is the configured audit format. */
   const usesV2 = () => loadPolicy().audit?.format !== 'v1';
@@ -638,9 +646,11 @@ export function apply(ctx, config = {}) {
         entry.approvalRequestId = data.id;
         byApproval.set(data.id, entry);
         emit({ id: entry.id, event: 'delivered', ...entry.fields, approvalRequestId: data.id, deliveredAt: new Date().toISOString() });
+        notifier.schedule(data.id);
       } else if (type === 'approval/decided') {
         const entry = byApproval.get(data.id);
         if (entry === undefined) return;
+        notifier.cancel(data.id);
         entry.approvalOutcome = data.outcome;
         emit({
           id: entry.id,

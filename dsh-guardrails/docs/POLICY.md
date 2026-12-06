@@ -120,14 +120,38 @@ surgical:
 - An unknown cwd (no session cwd and no `workdir`) keeps quiet off and writes one
   `cwd-unknown` audit record per process, so "why did this ask?" is answerable.
 - The pre-1.5.3 shape (`roots` plus shared `paths`) still decides, but it is
-  deprecated: `tools/doctor.mjs` warns, and the next release drops it. Translate
-  it to `workspaces` at your convenience.
+  deprecated: `tools/doctor.mjs` warns, and a later release will drop it.
+  Translate it to `workspaces` at your convenience.
 - `rules.destructive.workspaceQuiet` is **rejected** (`quiet-legacy-key`); move
   the block under `rules.quiet` and re-run the validator.
 
 If you lower a band to `observe` or `allow` and something in it was load
 bearing, put a `deny` entry back over the dangerous subset. That is the
 whitelist-inversion pattern in `examples/policy/relax-with-guard.json`.
+
+### Approval notifications
+
+```json
+"notify": {
+  "enabled": true,
+  "delaySeconds": 15,
+  "sound": true,
+  "webhook": "https://ntfy.sh/your-topic"
+}
+```
+
+- Off by default. When enabled, a card still waiting after `delaySeconds`
+  (default 15, `0` = immediately) plays a short system sound and, if `webhook`
+  is set, POSTs one line of text to it.
+- The payload names the plugin and nothing else:
+  `DSH: guardrails intercepted an operation; approve it in DSH`. Rule id,
+  workspace, command and paths stay in the card, so no redaction is involved.
+- A card answered before the delay produces no notification at all.
+- `webhook` must be `https:`; the body is `text/plain` and times out after 5 s.
+- A backend failure never reaches the gate: a missing sound device, an offline
+  webhook or a failed spawn is only a log line.
+- A Windows toast is not part of this release: an unpackaged process gets
+  `0x80073D54` from the toast API, so it needs a Start Menu shortcut first.
 
 ### The three-step grayscale
 

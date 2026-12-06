@@ -147,6 +147,41 @@ function quietMaxTargetsProblem(value) {
 
 const quietRootKey = (value) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
+/** A longer wait is a card nobody is told about; an hour is already absurd. */
+const MAX_NOTIFY_DELAY = 3600;
+
+/**
+ * `rules.notify` carries a delay and an optional webhook. The schema checks the
+ * types; the two rules it cannot state are the delay ceiling and https for the
+ * webhook (plain http would publish "an approval is waiting" in clear text).
+ * @returns {Array<{path: string, message: string}>}
+ */
+function notifyProblems(config) {
+  const problems = [];
+  if (config.delaySeconds !== undefined) {
+    const delay = config.delaySeconds;
+    if (!Number.isInteger(delay) || delay < 0 || delay > MAX_NOTIFY_DELAY) {
+      problems.push({
+        path: 'rules.notify.delaySeconds',
+        message: `${delay}: must be a whole number between 0 and ${MAX_NOTIFY_DELAY}`,
+      });
+    }
+  }
+  if (config.webhook !== undefined) {
+    const webhook = typeof config.webhook === 'string' ? config.webhook : '';
+    let url = null;
+    try {
+      url = new URL(webhook);
+    } catch {
+      url = null;
+    }
+    if (url === null || url.protocol !== 'https:') {
+      problems.push({ path: 'rules.notify.webhook', message: `${JSON.stringify(config.webhook)}: must be an https URL` });
+    }
+  }
+  return problems;
+}
+
 /**
  * Validate a parsed policy file (before merging with DEFAULTS).
  * @param {unknown} policy
@@ -320,6 +355,13 @@ export function validatePolicy(policy) {
           }
         }
       }
+    }
+  }
+
+  const notify = rules.notify;
+  if (notify !== null && typeof notify === 'object' && !Array.isArray(notify)) {
+    for (const problem of notifyProblems(notify)) {
+      errors.push({ path: problem.path, code: 'notify-shape', message: problem.message });
     }
   }
 

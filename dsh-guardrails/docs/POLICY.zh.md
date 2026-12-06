@@ -104,12 +104,33 @@
 - cwd 未知（会话没 cwd、也没有 `workdir`）时静默保持关闭，每进程写一条
   `cwd-unknown` 审计——"这次为什么弹卡"能当场查。
 - 1.5.3 之前的形状（`roots` + 共用 `paths`）仍然生效，但已废弃：
-  `tools/doctor.mjs` 会告警，下一版移除。方便时改成 `workspaces`。
+  `tools/doctor.mjs` 会告警，将来会移除。方便时改成 `workspaces`。
 - `rules.destructive.workspaceQuiet` 现在**被拒**（`quiet-legacy-key`）：把整块
   挪到 `rules.quiet` 再跑一次校验。
 
 如果某一档降成 `observe`/`allow` 而里面本来有该挡的，就用 `entries` 的 `deny`
 把危险子集捞回来——`examples/policy/relax-with-guard.json` 就是这种白名单反转。
+
+### 审批提醒
+
+```json
+"notify": {
+  "enabled": true,
+  "delaySeconds": 15,
+  "sound": true,
+  "webhook": "https://ntfy.sh/your-topic"
+}
+```
+
+- 默认关闭。开启后，卡片等过 `delaySeconds`（默认 15，`0` = 立即）还没人回答，
+  就播一声提示音；配了 `webhook` 再向它 POST 一行文本。
+- 内容只报插件名，不含别的：`DSH: guardrails 拦截了一次操作，请在 DSH 中确认`。
+  规则编号、工作区、命令和路径都留在卡里，所以不涉及脱敏。
+- 在延迟内回答的卡完全不出声。
+- `webhook` 必须是 `https:`；正文是 `text/plain`，5 秒超时。
+- 后端出错不影响闸门：没有声卡、网络不通、子进程起不来，都只写一行日志。
+- 本版**不做** Windows 通知气泡：无包身份的进程调用 toast 会收到 `0x80073D54`，
+  需要先注册一个开始菜单快捷方式。
 
 ### 三档灰度
 
