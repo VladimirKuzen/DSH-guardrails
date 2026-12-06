@@ -109,7 +109,7 @@
   挪到 `rules.quiet` 再跑一次校验。
 
 如果某一档降成 `observe`/`allow` 而里面本来有该挡的，就用 `entries` 的 `deny`
-把危险子集捞回来——`examples/policy/relax-with-guard.json` 就是这种白名单反转。
+把危险子集捞回来——`examples/policy/full.json` 就是这种白名单反转（`git reset --hard` 仍被拒）。
 
 ### 审批提醒
 
@@ -193,10 +193,8 @@
 
 | 文件 | 用途 |
 |---|---|
-| `examples/policy/minimal-v1.json` | 最小可用、原始语义 |
-| `examples/policy/observe-first.json` | 先观察包安装 |
-| `examples/policy/tighten.json` | 直接禁 force-push 与 `.git` 写入 |
-| `examples/policy/relax-with-guard.json` | 全局 observe，危险子集仍 deny |
+| `examples/policy/minimal.json` | 最小可用的 v2 文件：三档 `ask`，critical 固定 `deny` |
+| `examples/policy/full.json` | 工作区静默（含 `maxTargets`）、通知设置、一条 `observe` 与一条 `deny` |
 
 `test/examples.test.mjs` 会校验每一份，模板不会腐坏。
 

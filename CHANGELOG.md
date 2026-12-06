@@ -4,8 +4,9 @@
 
 Notable changes to the guardrail, newest first. Versions follow `dsh-guardrails/package.json`.
 
-## [Unreleased]
+## [1.5.4] — 2026-12-06
 
+- Version 1.5.4.
 - Added `rules.notify` (off by default): when an approval card is still waiting after `delaySeconds`
   (15 by default), a Windows toast reminds you; if no toast can be shown, a short system sound plays
   instead, and `webhook` (when set) always gets one generic line. The payload names the plugin only, so
@@ -16,7 +17,11 @@ Notable changes to the guardrail, newest first. Versions follow `dsh-guardrails/
   back to the sound. A toast uses the Windows notification sound, so the two never stack, and clicking
   one only dismisses it. Config errors are reported as `notify-shape`, and each attempt is traced in
   `guardrails/notify.log` (64 KB cap) so a silent audio device leaves a trace. `docs/POLICY.md`
-  documents the fields. 494 assertions across 21 test files.
+  documents the fields. 495 assertions across 21 test files.
+- Replaced the four policy templates with two that match the current schema:
+  `examples/policy/minimal.json` (smallest working v2 file) and `examples/policy/full.json`
+  (workspace quiet with `maxTargets`, notification settings, one `observe` and one `deny` entry).
+  The old files predated both features and would have taught a stale shape.
 
 ## [1.5.3] — 2026-12-01
 

@@ -4,8 +4,9 @@
 
 本护栏的显著变更，最新在前。版本号跟随 `dsh-guardrails/package.json`。
 
-## [未发布]
+## [1.5.4] — 2026-12-06
 
+- 版本 1.5.4。
 - 新增 `rules.notify`（默认关闭）：审批卡等过 `delaySeconds`（默认 15 秒）仍无人回答时，弹一条
   Windows 通知；弹不出来时退回一声短提示音，`webhook`（如配置）则始终收到一行通用文本。内容只报
   插件名，命令原文、路径与密钥不会离开 DSH；在延迟内回答的卡不会提醒。通知需要 AppUserModelID，
@@ -13,7 +14,10 @@
   用途并等任意键退出）与注册表项，`--status` 可查、`--remove` 可撤；没注册时提醒退回提示音。
   通知自带 Windows 提示音，与兜底的那声不会叠加；点通知只关闭它，不会跳到卡片。配置错误报
   `notify-shape`，每次尝试写入 `guardrails/notify.log`（上限 64 KB），便于排查"没有声音"这类
-  静默失败；字段说明见 `docs/POLICY.zh.md`。21 个测试文件 494 断言。
+  静默失败；字段说明见 `docs/POLICY.zh.md`。21 个测试文件 495 断言。
+- 策略模板从四份收敛为两份，且与当前 schema 对齐：`examples/policy/minimal.json`（最小可用的 v2 文件）
+  与 `examples/policy/full.json`（工作区静默含 `maxTargets`、通知设置、一条 `observe` 与一条 `deny`）。
+  旧的四份早于这两项功能，照抄会得到过时的形状。
 
 ## [1.5.3] — 2026-12-01
 

@@ -1,0 +1,58 @@
+{
+  "$schema": "../../policy.schema.json",
+  "version": 2,
+  "enabled": true,
+  "audit": { "format": "v2", "maxPayloadBytes": 65536 },
+  "rules": {
+    "protectDshHome": { "mode": "ask" },
+    "destructive": {
+      "mode": "ask",
+      "dryRun": { "enabled": true, "minChars": 400, "minStatements": 3 }
+    },
+    "critical": { "mode": "deny", "failClosed": true },
+    "secrets": { "mode": "ask" },
+    "quiet": {
+      "enabled": true,
+      "defaults": {
+        "paths": ["build", "dist"],
+        "maxTargets": 2,
+        "alwaysAsk": [".git", ".", ".."]
+      },
+      "workspaces": [
+        {
+          "root": "D:\\work\\project-a",
+          "paths": ["_scratch", "build", "dist"],
+          "maxTargets": 5
+        },
+        {
+          "root": "D:\\work\\project-b",
+          "enabled": false
+        }
+      ]
+    },
+    "notify": {
+      "enabled": false,
+      "delaySeconds": 15,
+      "toast": true,
+      "sound": true,
+      "webhook": "https://ntfy.sh/your-topic"
+    }
+  },
+  "entries": [
+    {
+      "id": "watch-package-install",
+      "tool": ["pwsh"],
+      "mode": "observe",
+      "when": {
+        "cwdUnder": ["D:\\work\\project-a"],
+        "commandMatches": "^\\s*(npm|pnpm)\\s+(ci|install)\\b"
+      }
+    },
+    {
+      "id": "keep-hard-reset",
+      "tool": ["pwsh", "bash"],
+      "mode": "deny",
+      "when": { "commandMatches": "^\\s*git\\s+reset\\s+--hard\\b" }
+    }
+  ]
+}

@@ -13,7 +13,7 @@ const names = readdirSync(examples).filter((name) => name.endsWith('.json')).sor
 const load = (name) => JSON.parse(readFileSync(join(examples, name), 'utf8'));
 
 test('examples: every template parses and passes the policy validator', () => {
-  assert.ok(names.length >= 4, 'expected the shipped templates');
+  assert.deepEqual(names, ['full.json', 'minimal.json']);
   for (const name of names) {
     const policy = load(name);
     const result = validatePolicy(policy);
@@ -31,28 +31,23 @@ test('examples: the editor hint points at a file that exists', () => {
   }
 });
 
-test('examples: entries only appear in version 2 templates', () => {
-  for (const name of names) {
-    const policy = load(name);
-    if (policy.entries === undefined) continue;
-    assert.equal(policy.version, 2, `${name} uses entries under version ${policy.version}`);
-  }
+test('examples: the smallest file is version 2 and carries no entries', () => {
+  const minimal = load('minimal.json');
+  assert.equal(minimal.version, 2);
+  assert.equal(minimal.entries, undefined);
+  assert.equal(minimal.rules.quiet, undefined);
 });
 
-test('examples: the set covers the three stances, and only one relaxes a block', () => {
-  const byName = Object.fromEntries(names.map((name) => [name, load(name)]));
-  assert.ok(byName['minimal-v1.json'], 'a smallest working file is shipped');
-  assert.equal(byName['minimal-v1.json'].version, 1);
+test('examples: the full file shows both 1.5.3 quiet and 1.5.4 notify', () => {
+  const full = load('full.json');
+  assert.equal(full.rules.quiet.enabled, true);
+  assert.ok(full.rules.quiet.workspaces.length >= 2, 'the full template shows more than one workspace');
+  assert.equal(typeof full.rules.notify.enabled, 'boolean');
+  assert.equal(typeof full.rules.notify.delaySeconds, 'number');
+});
 
-  const observing = byName['observe-first.json'].entries.filter((entry) => entry.mode === 'observe');
-  assert.ok(observing.length > 0, 'the observe template actually observes something');
-  assert.equal(byName['observe-first.json'].rules.destructive.mode, 'ask');
-
-  const tightened = byName['tighten.json'].entries.filter((entry) => entry.mode === 'deny');
-  assert.ok(tightened.length >= 2, 'the tighten template adds denies');
-  assert.equal(byName['tighten.json'].rules.destructive.mode, 'ask');
-
-  const relaxed = byName['relax-with-guard.json'];
-  assert.equal(relaxed.rules.destructive.mode, 'observe');
-  assert.ok(relaxed.entries.every((entry) => entry.mode === 'deny'), 'a relaxed block must claw something back');
+test('examples: the full file keeps an observe entry and a deny over a relaxed band', () => {
+  const full = load('full.json');
+  assert.ok(full.entries.some((entry) => entry.mode === 'observe'), 'one entry observes something first');
+  assert.ok(full.entries.some((entry) => entry.mode === 'deny'), 'the whitelist inversion keeps a dangerous command denied');
 });

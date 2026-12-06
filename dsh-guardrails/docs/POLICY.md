@@ -126,8 +126,8 @@ surgical:
   the block under `rules.quiet` and re-run the validator.
 
 If you lower a band to `observe` or `allow` and something in it was load
-bearing, put a `deny` entry back over the dangerous subset. That is the
-whitelist-inversion pattern in `examples/policy/relax-with-guard.json`.
+bearing, put a `deny` entry back over the dangerous subset. `examples/policy/full.json`
+shows that whitelist inversion with `git reset --hard` kept denied.
 
 ### Approval notifications
 
@@ -225,10 +225,8 @@ Copy, then check:
 
 | File | Use |
 |---|---|
-| `examples/policy/minimal-v1.json` | Smallest working file, original semantics |
-| `examples/policy/observe-first.json` | Watch package installs before deciding |
-| `examples/policy/tighten.json` | Ban force-push and `.git` writes outright |
-| `examples/policy/relax-with-guard.json` | Global observe, with the dangerous subset denied |
+| `examples/policy/minimal.json` | Smallest working v2 file: the three bands at `ask`, critical at `deny` |
+| `examples/policy/full.json` | Workspace quiet with `maxTargets`, notification settings, one `observe` and one `deny` entry |
 
 `test/examples.test.mjs` validates every template, so they cannot rot.
 

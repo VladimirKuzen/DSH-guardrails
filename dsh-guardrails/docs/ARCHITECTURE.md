@@ -1,7 +1,7 @@
 # Architecture
 
 How the pieces fit, so a change lands in the right file. It describes the
-checkout as of `1.5.3`; the file names matter, line numbers do not.
+checkout as of `1.5.4`; the file names matter, line numbers do not.
 
 ## Two trees
 
@@ -32,7 +32,7 @@ published as the package.
 | `dsh-guardrails/locale/en.json`, `locale/zh.json` | **Plugin metadata the host reads**: title, subtitle, and the `detail` page to open from the plugin UI | yes |
 | `dsh-guardrails/i18n/en.json`, `i18n/zh.json` | Card strings used by `lib/describe.js` — a different file with a different job | yes |
 | `dsh-guardrails/docs/` | This file, `DETAIL.md`, `DSH-API.md`, `POLICY.md` | yes |
-| `dsh-guardrails/examples/policy/` | Copy-paste policy templates, validated by `test/examples.test.mjs` | yes |
+| `dsh-guardrails/examples/policy/` | Two copy-paste policy templates (`minimal.json`, `full.json`), validated by `test/examples.test.mjs` | yes |
 | `dsh-guardrails/tools/check.mjs` | `dsh-guardrails check` — asks the same `evaluate()` from a terminal | yes |
 | `dsh-guardrails/tools/audit-report.mjs` | Offline reader for the audit stream | yes |
 | `dsh-guardrails/tools/doctor.mjs` | Read-only installation check: duplicate copies, liveness, policy, audit chain; `--deep` scans other bundles for the hook string | yes |
