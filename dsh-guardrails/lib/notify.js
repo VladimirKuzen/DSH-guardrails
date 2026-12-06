@@ -11,6 +11,7 @@
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { appendFileSync, statSync, writeFileSync } from 'node:fs';
+import { showToast, toastAvailable } from './toast.js';
 
 /** Line 1 of every notification; the sender is the plugin, not the session. */
 export const NOTIFY_TITLE = 'DSH';
@@ -43,7 +44,7 @@ export function notificationText() {
 /**
  * Normalize `rules.notify` into what the notifier needs.
  * @param {unknown} config the policy block as written, not merged.
- * @returns {{delaySeconds: number, sound: boolean, webhook: string}|null}
+ * @returns {{delaySeconds: number, sound: boolean, toast: boolean, webhook: string}|null}
  *   null when the block is missing, malformed, or `enabled` is not true.
  */
 export function notificationSettings(config) {
@@ -55,7 +56,7 @@ export function notificationSettings(config) {
     ? config.delaySeconds
     : DEFAULT_DELAY_SECONDS;
   const webhook = typeof config.webhook === 'string' && config.webhook !== '' ? config.webhook : '';
-  return { delaySeconds: delay, sound: config.sound !== false, webhook };
+  return { delaySeconds: delay, sound: config.sound !== false, toast: config.toast !== false, webhook };
 }
 
 /**
@@ -70,6 +71,8 @@ export function notificationSettings(config) {
  * @param {Function} [deps.fetchImpl]
  * @param {string} [deps.platform]
  * @param {{set: Function, clear: Function}} [deps.timer]
+ * @param {() => boolean} [deps.toastReady] whether a toast can be attempted
+ * @param {Function} [deps.showToast] the toast backend, injectable for tests
  */
 export function createNotifier({
   readConfig,
@@ -79,6 +82,8 @@ export function createNotifier({
   fetchImpl = globalThis.fetch,
   platform = process.platform,
   timer = { set: setTimeout, clear: clearTimeout },
+  toastReady = () => toastAvailable(),
+  showToast: showToastImpl = showToast,
 } = {}) {
   const waiting = new Map();
   const warn = (message) => {
@@ -152,8 +157,32 @@ export function createNotifier({
   };
 
   const fire = (settings) => {
-    record(`fired sound=${settings.sound} webhook=${settings.webhook !== ''}`);
-    if (settings.sound) playSound();
+    // A toast carries Windows' own sound, so ours is only the fallback: one of
+    // the two plays, never both.
+    let attemptToast = false;
+    if (settings.toast) {
+      try {
+        attemptToast = toastReady() === true;
+      } catch {
+        attemptToast = false;
+      }
+    }
+    record(`fired toast=${attemptToast} sound=${settings.sound} webhook=${settings.webhook !== ''}`);
+    if (attemptToast) {
+      try {
+        showToastImpl({
+          record,
+          onFailure: () => {
+            if (settings.sound) playSound();
+          },
+        });
+      } catch (error) {
+        record(`toast failed: ${error?.message ?? error}`);
+        if (settings.sound) playSound();
+      }
+    } else if (settings.sound) {
+      playSound();
+    }
     if (settings.webhook !== '') post(settings.webhook);
   };
 
@@ -168,7 +197,7 @@ export function createNotifier({
       if (settings === null) return false;
       if (typeof requestId !== 'string' || requestId === '') return false;
       if (waiting.has(requestId)) return true;
-      record(`scheduled request=${requestId} delay=${settings.delaySeconds} sound=${settings.sound}`);
+      record(`scheduled request=${requestId} delay=${settings.delaySeconds} toast=${settings.toast} sound=${settings.sound}`);
       if (settings.delaySeconds === 0) {
         // Remember the id so a second `asked` for the same request stays silent.
         waiting.set(requestId, null);

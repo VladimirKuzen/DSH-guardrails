@@ -117,21 +117,25 @@
 "notify": {
   "enabled": true,
   "delaySeconds": 15,
+  "toast": true,
   "sound": true,
   "webhook": "https://ntfy.sh/your-topic"
 }
 ```
 
 - 默认关闭。开启后，卡片等过 `delaySeconds`（默认 15，`0` = 立即）还没人回答，
-  就播一声提示音；配了 `webhook` 再向它 POST 一行文本。
+  就弹一条 Windows 通知；弹不出来时退回一声提示音；配了 `webhook` 则始终再 POST 一行文本。
+- 通知需要 AppUserModelID，而 Windows 只认开始菜单快捷方式里的那个。先跑一次
+  `node tools/notify-setup.mjs`；`--status` 查看快捷方式与注册表项是否都在，
+  `--remove` 注销它们（删掉快捷方式即失效）。没注册时提醒会安静地退回提示音。
+- 通知自带的 Windows 提示音与我们那声不会叠：一次提醒只响一次。
 - 内容只报插件名，不含别的：`DSH: guardrails 拦截了一次操作，请在 DSH 中确认`。
   规则编号、工作区、命令和路径都留在卡里，所以不涉及脱敏。
 - 在延迟内回答的卡完全不出声。
 - `webhook` 必须是 `https:`；正文是 `text/plain`，5 秒超时。
 - 后端出错不影响闸门：没有声卡、网络不通、子进程起不来，都只写一行日志。每次尝试还会追加到
   `~/.dsh/guardrails/notify.log`（上限 64 KB），静默失败也能查到痕迹。
-- 本版**不做** Windows 通知气泡：无包身份的进程调用 toast 会收到 `0x80073D54`，
-  需要先注册一个开始菜单快捷方式。
+  点通知只是关掉它，不会跳到那张卡。
 
 ### 三档灰度
 

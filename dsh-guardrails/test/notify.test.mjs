@@ -64,10 +64,18 @@ function logger() {
 
 const soundCommand = SOUND_COMMAND;
 
+/**
+ * Most tests exercise the sound path, so no toast is ever attempted there;
+ * the toast path has its own tests below, with a fake backend.
+ */
+function testNotifier(options) {
+  return createNotifier({ toastReady: () => false, ...options });
+}
+
 test('does nothing when notifications are not enabled', () => {
   const { spawn, calls } = fakeSpawn();
   const { timer } = fakeTimer();
-  const notifier = createNotifier({ readConfig: () => ({ enabled: false, sound: true }), spawn, timer });
+  const notifier = testNotifier({ readConfig: () => ({ enabled: false, sound: true }), spawn, timer });
   assert.equal(notifier.schedule('approval-1'), false);
   assert.equal(calls.length, 0);
   assert.equal(notifier.pendingCount(), 0);
@@ -76,7 +84,7 @@ test('does nothing when notifications are not enabled', () => {
 test('a zero delay notifies immediately', () => {
   const { spawn, calls } = fakeSpawn();
   const { timer } = fakeTimer();
-  const notifier = createNotifier({
+  const notifier = testNotifier({
     readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true }),
     spawn,
     timer,
@@ -93,7 +101,7 @@ test('the diagnostics file records what happened', (t) => {
   const path = logFile(t);
   const { spawn } = fakeSpawn();
   const { timer } = fakeTimer();
-  const notifier = createNotifier({
+  const notifier = testNotifier({
     readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true }),
     spawn,
     timer,
@@ -102,15 +110,15 @@ test('the diagnostics file records what happened', (t) => {
   notifier.schedule('approval-7');
   notifier.cancel('approval-7');
   const text = readFileSync(path, 'utf8');
-  assert.match(text, /scheduled request=approval-7 delay=0 sound=true/);
-  assert.match(text, /fired sound=true webhook=false/);
+  assert.match(text, /scheduled request=approval-7 delay=0 toast=true sound=true/);
+  assert.match(text, /fired toast=false sound=true webhook=false/);
   assert.match(text, /cancelled request=approval-7/);
 });
 
 test('one request is never notified twice', () => {
   const { spawn, calls } = fakeSpawn();
   const { timer } = fakeTimer();
-  const notifier = createNotifier({
+  const notifier = testNotifier({
     readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true }),
     spawn,
     timer,
@@ -123,7 +131,7 @@ test('one request is never notified twice', () => {
 test('a card answered before the delay cancels the reminder', () => {
   const { spawn, calls } = fakeSpawn();
   const { timer, run, size } = fakeTimer();
-  const notifier = createNotifier({
+  const notifier = testNotifier({
     readConfig: () => ({ enabled: true, delaySeconds: 15, sound: true }),
     spawn,
     timer,
@@ -140,7 +148,7 @@ test('a card answered before the delay cancels the reminder', () => {
 test('the delay is honoured before anything fires', () => {
   const { spawn, calls } = fakeSpawn();
   const { timer, run } = fakeTimer();
-  const notifier = createNotifier({
+  const notifier = testNotifier({
     readConfig: () => ({ enabled: true, delaySeconds: 15, sound: true }),
     spawn,
     timer,
@@ -155,7 +163,7 @@ test('the webhook carries only the two generic lines', async () => {
   const { spawn, calls } = fakeSpawn();
   const { timer } = fakeTimer();
   const posts = [];
-  const notifier = createNotifier({
+  const notifier = testNotifier({
     readConfig: () => ({ enabled: true, delaySeconds: 0, sound: false, webhook: 'https://ntfy.example/topic' }),
     spawn,
     fetchImpl: (url, options) => {
@@ -175,7 +183,7 @@ test('the webhook carries only the two generic lines', async () => {
 test('a failing backend only warns', () => {
   const { timer } = fakeTimer();
   const messages = logger();
-  const notifier = createNotifier({
+  const notifier = testNotifier({
     readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true }),
     spawn: () => {
       throw new Error('spawn refused');
@@ -188,9 +196,67 @@ test('a failing backend only warns', () => {
   assert.match(messages.warnings[0], /sound failed: spawn refused/);
 });
 
+test('a toast replaces the sound when the identity is registered', () => {
+  const { spawn, calls } = fakeSpawn();
+  const { timer } = fakeTimer();
+  const toasts = [];
+  const notifier = createNotifier({
+    readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true, toast: true }),
+    toastReady: () => true,
+    showToast: (options) => {
+      toasts.push(options);
+      return true;
+    },
+    spawn,
+    timer,
+  });
+  notifier.schedule('approval-1');
+  assert.equal(toasts.length, 1);
+  // The toast brings its own sound; playing ours too would double it.
+  assert.equal(calls.length, 0);
+});
+
+test('a failed toast falls back to the sound once', () => {
+  const { spawn, calls } = fakeSpawn();
+  const { timer } = fakeTimer();
+  const notifier = createNotifier({
+    readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true, toast: true }),
+    toastReady: () => true,
+    showToast: (options) => {
+      options.onFailure();
+      return true;
+    },
+    spawn,
+    timer,
+  });
+  notifier.schedule('approval-1');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1].includes(soundCommand), true);
+});
+
+test('toast:false keeps the sound even when the identity exists', () => {
+  const { spawn, calls } = fakeSpawn();
+  const { timer } = fakeTimer();
+  const toasts = [];
+  const notifier = createNotifier({
+    readConfig: () => ({ enabled: true, delaySeconds: 0, sound: true, toast: false }),
+    toastReady: () => true,
+    showToast: (options) => {
+      toasts.push(options);
+      return true;
+    },
+    spawn,
+    timer,
+  });
+  notifier.schedule('approval-1');
+  assert.equal(toasts.length, 0);
+  assert.equal(calls.length, 1);
+});
+
 test('settings fall back to 15 seconds when the delay is unusable', () => {
-  assert.deepEqual(notificationSettings({ enabled: true, delaySeconds: 2.5 }), { delaySeconds: 15, sound: true, webhook: '' });
-  assert.deepEqual(notificationSettings({ enabled: true, delaySeconds: 9999 }), { delaySeconds: 15, sound: true, webhook: '' });
+  assert.deepEqual(notificationSettings({ enabled: true, delaySeconds: 2.5 }), { delaySeconds: 15, sound: true, toast: true, webhook: '' });
+  assert.deepEqual(notificationSettings({ enabled: true, delaySeconds: 9999 }), { delaySeconds: 15, sound: true, toast: true, webhook: '' });
+  assert.deepEqual(notificationSettings({ enabled: true, toast: false }), { delaySeconds: 15, sound: true, toast: false, webhook: '' });
   assert.equal(notificationSettings({ enabled: 'yes' }), null);
   assert.equal(notificationSettings(undefined), null);
 });

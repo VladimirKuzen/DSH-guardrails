@@ -135,24 +135,31 @@ whitelist-inversion pattern in `examples/policy/relax-with-guard.json`.
 "notify": {
   "enabled": true,
   "delaySeconds": 15,
+  "toast": true,
   "sound": true,
   "webhook": "https://ntfy.sh/your-topic"
 }
 ```
 
 - Off by default. When enabled, a card still waiting after `delaySeconds`
-  (default 15, `0` = immediately) plays a short system sound and, if `webhook`
-  is set, POSTs one line of text to it.
+  (default 15, `0` = immediately) shows a Windows toast; if no toast can be
+  shown, a short system sound plays instead. `webhook`, when set, always gets
+  one line of text.
+- A toast needs an AppUserModelID, which Windows only accepts from a Start Menu
+  shortcut. Run `node tools/notify-setup.mjs` once; `--status` shows whether the
+  shortcut and its registry entry are present, `--remove` unregisters them
+  again. Without that, the reminder quietly falls back to the sound.
+- A toast plays the Windows notification sound itself, so the two never stack:
+  one reminder is one sound.
 - The payload names the plugin and nothing else:
   `DSH: guardrails intercepted an operation; approve it in DSH`. Rule id,
   workspace, command and paths stay in the card, so no redaction is involved.
 - A card answered before the delay produces no notification at all.
 - `webhook` must be `https:`; the body is `text/plain` and times out after 5 s.
-- A backend failure never reaches the gate: a missing sound device, an offline
+- A backend failure never reaches the gate: a missing audio device, an offline
   webhook or a failed spawn is only a log line. Each attempt is also appended to
   `~/.dsh/guardrails/notify.log` (64 KB cap) so a silent failure leaves a trace.
-- A Windows toast is not part of this release: an unpackaged process gets
-  `0x80073D54` from the toast API, so it needs a Start Menu shortcut first.
+  Clicking the toast only dismisses it; it does not open the card.
 
 ### The three-step grayscale
 

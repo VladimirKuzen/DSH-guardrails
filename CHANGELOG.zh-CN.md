@@ -6,10 +6,14 @@
 
 ## [未发布]
 
-- 新增 `rules.notify`（默认关闭）：审批卡等过 `delaySeconds`（默认 15 秒）仍无人回答时，播一声提示音；
-  配了 `webhook` 再向它 POST 一行通用文本。内容只报插件名，命令原文、路径与密钥不会离开 DSH；
-  在延迟内回答的卡不会提醒。配置错误报 `notify-shape`，每次尝试写入 `guardrails/notify.log`（上限 64 KB），
-  便于排查"没有声音"这类静默失败；字段说明见 `docs/POLICY.zh.md`。20 个测试文件 482 断言。
+- 新增 `rules.notify`（默认关闭）：审批卡等过 `delaySeconds`（默认 15 秒）仍无人回答时，弹一条
+  Windows 通知；弹不出来时退回一声短提示音，`webhook`（如配置）则始终收到一行通用文本。内容只报
+  插件名，命令原文、路径与密钥不会离开 DSH；在延迟内回答的卡不会提醒。通知需要 AppUserModelID，
+  先跑一次 `node tools/notify-setup.mjs`：它会建 "DSH Guardrails" 开始菜单快捷方式（双击会显示
+  用途并等任意键退出）与注册表项，`--status` 可查、`--remove` 可撤；没注册时提醒退回提示音。
+  通知自带 Windows 提示音，与兜底的那声不会叠加；点通知只关闭它，不会跳到卡片。配置错误报
+  `notify-shape`，每次尝试写入 `guardrails/notify.log`（上限 64 KB），便于排查"没有声音"这类
+  静默失败；字段说明见 `docs/POLICY.zh.md`。21 个测试文件 494 断言。
 
 ## [1.5.3] — 2026-12-01
 

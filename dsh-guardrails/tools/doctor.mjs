@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describeErrors, validatePolicy } from '../lib/policy/validate.js';
 import { verifyChain } from '../lib/audit/v2.js';
+import { toastShortcutPath } from '../lib/toast.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const PACKAGE_NAME = PACKAGE.name;
@@ -172,7 +173,7 @@ function checkLiveness(home, installedVersion) {
   };
 }
 
-function checkPolicy(home, loaded, override) {
+function checkPolicy(home, loaded, override, env = process.env) {
   const path = override
     || (typeof loaded?.policyPath === 'string' && loaded.policyPath !== '' ? loaded.policyPath : join(home, 'guardrails', 'policy.json'));
   if (!existsSync(path)) {
@@ -203,6 +204,18 @@ function checkPolicy(home, loaded, override) {
     const limit = workspace?.maxTargets;
     if (typeof limit === 'number' && limit > WIDE_BATCH) {
       problems.push(`quiet workspace ${String(workspace.root)} allows ${limit} targets per silent delete; keep it at ${WIDE_BATCH} or below unless that is intentional`);
+    }
+  }
+  // A toast needs an AppUserModelID that only the Start Menu shortcut can
+  // register; without it every reminder falls back to the sound.
+  const notify = file.rules?.notify;
+  if (notify?.enabled === true && notify.toast !== false) {
+    try {
+      if (!existsSync(toastShortcutPath(env))) {
+        problems.push('rules.notify.toast is on but no Start Menu shortcut registers its AppUserModelID; run "node tools/notify-setup.mjs" once (sound and webhook still work)');
+      }
+    } catch {
+      // An unreadable profile path is not a policy problem
     }
   }
   if (problems.length > 0) {
@@ -369,7 +382,7 @@ export function run(argv, {
 
   const install = checkInstall(profileDir);
   const liveness = checkLiveness(home, install.version);
-  const policy = checkPolicy(home, liveness.loaded, options.policy);
+  const policy = checkPolicy(home, liveness.loaded, options.policy, env);
   const audit = checkAudit(home);
 
   const checks = [

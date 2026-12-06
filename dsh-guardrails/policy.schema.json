@@ -138,7 +138,14 @@
               "description": "Seconds to wait for an answer before notifying; 0 notifies immediately.",
               "type": "integer"
             },
-            "sound": { "type": "boolean" },
+            "sound": {
+              "description": "Play a short system sound when no toast can be shown (a toast brings its own sound).",
+              "type": "boolean"
+            },
+            "toast": {
+              "description": "Show a Windows toast when an AppUserModelID is registered; needs tools/notify-setup.mjs once.",
+              "type": "boolean"
+            },
             "webhook": { "type": "string", "minLength": 1 }
           }
         },

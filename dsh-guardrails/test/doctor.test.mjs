@@ -193,6 +193,20 @@ test('an unknown argument is a usage error', () => {
   assert.match(err.join('\n'), /unknown argument: --nope/);
 });
 
+test('an enabled toast without a registered identity warns', () => {
+  const { home } = goodHome({ policy: { version: 2, rules: { notify: { enabled: true, toast: true } } } });
+  const out = [];
+  const code = run(['--profile', 'desktop'], {
+    stdout: (line) => out.push(line),
+    stderr: () => {},
+    env: { USERPROFILE: join(tmpdir(), 'doctor-user'), DSH_HOME: home, APPDATA: join(tmpdir(), 'doctor-no-start-menu') },
+  });
+  const text = out.join('\n');
+  assert.equal(code, 0); // a warning, not a failure
+  assert.match(text, /warn\s+policy/);
+  assert.match(text, /notify-setup\.mjs/);
+});
+
 test('treats a junction path and its target as one entry file', { skip: process.platform !== 'win32' }, (t) => {
   const home = mkdtempSync(join(tmpdir(), 'doctor-junction-'));
   try {
